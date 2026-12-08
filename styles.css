@@ -979,3 +979,30 @@ body.is-landing #chat-root { display: none; }
 @keyframes chatdot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 @media (max-width: 520px) { #chat-root { right: 10px; bottom: 10px; } .chat-fab b { display: none; } .chat-fab { padding: 14px; } }
 @media print { #chat-root { display: none; } }
+
+/* tester fixes: unit check, warnings, sign-in extras, privacy page */
+.unit-check { margin-top: 14px; padding: 12px 14px; border-radius: 10px; border: 1px solid #e4e0d4; background: #fff; }
+.unit-check p { margin: 0 0 6px; }
+.unit-check.is-needed { border-color: #C7A66A; background: #fbf6ea; }
+.msg-warn { background: #fbf6ea; border: 1px solid #e8d6ae; color: #6b5420; padding: 10px 12px; border-radius: 8px; }
+.si-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+.si-demo { margin-top: 18px; align-self: flex-start; }
+.check-row.small { font-size: 14px; }
+.privacy { max-width: 760px; }
+.privacy h1 { font-size: clamp(28px, 4vw, 40px); margin: 6px 0 8px; }
+.privacy h2 { font-size: 20px; margin: 26px 0 8px; }
+.privacy ul { padding-left: 20px; }
+.privacy li { margin-bottom: 6px; }
+.decision.mt { margin-top: 14px; }
+
+/* phones: let wide inputs shrink instead of forcing sideways scrolling */
+@media (max-width: 640px) {
+  .est-table input, .est-table .est-in input { min-width: 0; width: 100%; }
+  .sc-edit th, .sc-edit td { min-width: 0; }
+  .sc-edit th:first-child { min-width: 140px; }
+  .esc-row p { min-width: 0; }
+  .table th { white-space: normal; }
+  .si-row { flex-wrap: wrap; }
+  .l-nav-cta { display: flex; }
+  .l-nav-cta .btn-quiet { display: none; }
+}

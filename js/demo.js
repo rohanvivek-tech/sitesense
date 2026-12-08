@@ -8,7 +8,7 @@ function buildDemoWorkspace() {
   const L = (category, estimate, actual, extra = {}) => ({ id: id(), category, sourceName: catLabel(category), estimate, revised: null, committed: null, actual, forecast: null, period: '', complete: null, reason: null, flags: [], ...extra });
   const P = (meta, costLines, extra = {}) => ({ id: id(), demo: true, createdAt: now, updatedAt: now, meta: { benchmarkIds: null, escalationPct: null, specification: '', notes: '', ...meta }, assumptions: {}, costLines, imports: [], updates: [], scenarios: [], source: { sample: true, fileName: 'Demonstration data' }, ...extra });
 
-  const A = P({ name: 'Demo · Tech Park A, Outer Ring Road', status: 'completed', developmentType: 'Grade-A office', location: 'Outer Ring Road, Bengaluru', areaSqft: 420000, originalBudget: 254.1, startDate: '2019-04', completionDate: '2022-06', durationMonths: 38, priceBasisYear: 2019, specification: 'Core and shell, unitised glazing, two basements' }, [
+  const A = P({ areaBasis: 'bua', basements: 2, name: 'Demo · Tech Park A, Outer Ring Road', status: 'completed', developmentType: 'Grade-A office', location: 'Outer Ring Road, Bengaluru', areaSqft: 420000, originalBudget: 254.1, startDate: '2019-04', completionDate: '2022-06', durationMonths: 38, priceBasisYear: 2019, specification: 'Core and shell, unitised glazing, two basements' }, [
     L('land', 70, 70),
     L('approvals', 14.0, 16.8, { reason: R('approval', 'confirmed', 'Revised fire NOC conditions added a staircase and sprinkler upgrades.', 'Fire NOC correspondence (illustrative)', 'Pre-application meeting with the fire department on later projects') }),
     L('design', 6.3, 6.6),
@@ -24,7 +24,7 @@ function buildDemoWorkspace() {
     L('finance', 18.0, 21.5, { reason: R('delay', 'confirmed', 'Longer construction period kept the loan outstanding for longer.') }),
   ]);
 
-  const B = P({ name: 'Demo · Office Block B, Whitefield', status: 'completed', developmentType: 'Grade-A office', location: 'Whitefield, Bengaluru', areaSqft: 280000, originalBudget: 161.3, startDate: '2020-01', completionDate: '2023-03', durationMonths: 38, priceBasisYear: 2020, specification: 'Core and shell, single basement' }, [
+  const B = P({ areaBasis: 'bua', basements: 1, name: 'Demo · Office Block B, Whitefield', status: 'completed', developmentType: 'Grade-A office', location: 'Whitefield, Bengaluru', areaSqft: 280000, originalBudget: 161.3, startDate: '2020-01', completionDate: '2023-03', durationMonths: 38, priceBasisYear: 2020, specification: 'Core and shell, single basement' }, [
     L('land', 48, 48),
     L('approvals', 9.5, 9.9),
     L('design', 4.3, 4.5),
@@ -39,7 +39,7 @@ function buildDemoWorkspace() {
     L('marketing', 2.2, 2.0),
   ]);
 
-  const C = P({ name: 'Demo · IT Campus C, Electronic City', status: 'completed', developmentType: 'Grade-A office', location: 'Electronic City, Bengaluru', areaSqft: 650000, originalBudget: 253.0, startDate: '2020-06', completionDate: '2024-01', durationMonths: 43, priceBasisYear: 2020, specification: 'Three towers, warm shell, podium parking' }, [
+  const C = P({ areaBasis: 'bua', basements: 0, name: 'Demo · IT Campus C, Electronic City', status: 'completed', developmentType: 'Grade-A office', location: 'Electronic City, Bengaluru', areaSqft: 650000, originalBudget: 253.0, startDate: '2020-06', completionDate: '2024-01', durationMonths: 43, priceBasisYear: 2020, specification: 'Three towers, warm shell, podium parking' }, [
     L('approvals', 18.0, 18.4),
     L('design', 9.5, 9.8),
     L('siteprep', 6.0, 6.2),
@@ -53,14 +53,14 @@ function buildDemoWorkspace() {
     L('marketing', 4.5, 4.4),
   ]);
 
-  const D = P({ name: 'Demo · Retail Mall D, Hebbal', status: 'completed', developmentType: 'Retail / mall', location: 'Hebbal, Bengaluru', areaSqft: 380000, originalBudget: 119.0, startDate: '2021-01', completionDate: '2024-06', durationMonths: 42, priceBasisYear: 2021, specification: 'Anchor-led mall, extensive MEP and fit-out' }, [
+  const D = P({ areaBasis: 'bua', name: 'Demo · Retail Mall D, Hebbal', status: 'completed', developmentType: 'Retail / mall', location: 'Hebbal, Bengaluru', areaSqft: 380000, originalBudget: 119.0, startDate: '2021-01', completionDate: '2024-06', durationMonths: 42, priceBasisYear: 2021, specification: 'Anchor-led mall, extensive MEP and fit-out' }, [
     L('superstructure', 42.0, 44.0),
     L('mep', 38.0, 45.0, { reason: R('design', 'confirmed', 'Anchor tenant requirements changed the HVAC and fire design.') }),
     L('finishes', 30.0, 36.0, { reason: R('scope', 'confirmed', 'Upgraded common-area finishes.') }),
     L('prelims', 9.0, 10.5),
   ]);
 
-  const E = P({ name: 'Demo · Office Tower E, Hebbal', status: 'active', developmentType: 'Grade-A office', location: 'Hebbal, Bengaluru', areaSqft: 310000, originalBudget: 134.3, startDate: '2023-07', completionDate: '2026-12', durationMonths: 42, priceBasisYear: 2023, specification: 'Core and shell, two basements' }, [
+  const E = P({ areaBasis: 'bua', basements: 2, name: 'Demo · Office Tower E, Hebbal', status: 'active', developmentType: 'Grade-A office', location: 'Hebbal, Bengaluru', areaSqft: 310000, originalBudget: 134.3, startDate: '2023-07', completionDate: '2026-12', durationMonths: 42, priceBasisYear: 2023, specification: 'Core and shell, two basements' }, [
     L('approvals', 11.0, 11.6, { complete: true }),
     L('design', 5.2, 4.1, { forecast: 5.6 }),
     L('siteprep', 3.4, 3.9, { complete: true, reason: R('site', 'confirmed', 'High water table required continuous dewatering.') }),
@@ -73,7 +73,7 @@ function buildDemoWorkspace() {
     L('marketing', 2.6, null),
   ]);
 
-  const prop = P({ name: 'Demo · Proposed Whitefield Grade-A Office', status: 'proposed', developmentType: 'Grade-A office', location: 'Whitefield, Bengaluru', areaSqft: 260000, originalBudget: 165.8, startDate: '2027-01', completionDate: '2029-06', durationMonths: 30, priceBasisYear: 2026, specification: 'Core and shell, single basement, unitised glazing', notes: 'Feasibility prepared on current market rates. Construction estimate from the internal cost plan, not yet benchmarked.' }, [
+  const prop = P({ areaBasis: 'bua', basements: 1, name: 'Demo · Proposed Whitefield Grade-A Office', status: 'proposed', developmentType: 'Grade-A office', location: 'Whitefield, Bengaluru', areaSqft: 260000, originalBudget: 165.8, startDate: '2027-01', completionDate: '2029-06', durationMonths: 30, priceBasisYear: 2026, specification: 'Core and shell, single basement, unitised glazing', notes: 'Feasibility prepared on current market rates. Construction estimate from the internal cost plan, not yet benchmarked.' }, [
     L('land', 45, null), L('approvals', 12, null), L('design', 6, null), L('siteprep', 2.6, null), L('substructure', 9.9, null),
     L('superstructure', 33.6, null), L('facade', 10.4, null), L('mep', 24.1, null), L('finishes', 9.6, null), L('external', 2.6, null),
     L('prelims', 6.0, null), L('marketing', 4.0, null),

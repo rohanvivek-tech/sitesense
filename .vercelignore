@@ -1,7 +1,9 @@
-.claude
 *.ps1
+.claude
 .env
 .env.*
 .vercel
+pitch
 progress
 supabase
+tests

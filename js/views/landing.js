@@ -16,35 +16,35 @@ function renderLanding() {
   <section class="l-hero">
     <div class="l-wrap l-hero-grid">
       <div class="l-hero-copy">
-        <p class="l-eyebrow">Cost intelligence for commercial real estate developers</p>
-        <h1>Build with clarity.<br>Invest with confidence.</h1>
-        <p class="l-lead">Learn from past construction costs, benchmark future projects, and make better-informed commercial real estate development decisions.</p>
-        <div class="l-cta"><a class="btn btn-primary btn-lg" href="#/overview">Explore SiteSense</a><button class="btn btn-secondary btn-lg" data-action="scroll" data-target="how">See how it works</button></div>
-        <p class="l-try"><a class="btn btn-quiet btn-sm" href="#/learn">New here? Take the short guided tour →</a></p>
+        <p class="l-eyebrow">SiteSense · Build with clarity. Invest with confidence.</p>
+        <h1>Stop repeating last project’s cost overruns.</h1>
+        <p class="l-lead">Put in your old budgets and final costs. SiteSense shows where you went over, checks your next budget against similar finished projects, and shows the profit before you commit.</p>
+        <div class="l-cta"><a class="btn btn-primary btn-lg" href="#/demo">Try it with sample projects</a><a class="btn btn-secondary btn-lg" href="#/signin">Create a free account</a></div>
+        <p class="l-try tiny subtle">No sign-up needed to try it. Free during the pilot.</p>
         <ul class="l-points"><li>Estimates compared with actual outcomes, category by category</li><li>Recorded reasons for every overrun, marked confirmed or unverified</li><li>New budgets checked against comparable completed projects</li></ul>
       </div>
 
       <figure class="l-preview" aria-label="Illustrative product preview using demonstration data">
-        <div class="lp-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="lp-title">Benchmark · Proposed Whitefield office</span><span class="badge badge-accent">Demonstration data</span></div>
+        <div class="lp-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="lp-title">Budget check · Proposed Whitefield office</span><span class="badge badge-accent">Demonstration data</span></div>
         <div class="lp-body">
           <div class="lp-block">
-            <p class="meta-label">Superstructure, comparable completed projects</p>
-            <table class="table compact lp-table"><thead><tr><th>Project</th><th class="num">Estimate</th><th class="num">Final</th><th class="num">Variance</th></tr></thead>
+            <p class="meta-label">Building frame (RCC and steel), similar finished projects</p>
+            <table class="table compact lp-table"><thead><tr><th>Project</th><th class="num">Budget</th><th class="num">Final</th><th class="num">Difference</th></tr></thead>
               <tbody>${sup.map(s => `<tr><td>${esc(s.name)} <span class="tiny subtle">${s.year}</span></td><td class="num">₹${Math.round(s.est).toLocaleString('en-IN')}</td><td class="num">₹${Math.round(s.out).toLocaleString('en-IN')}</td><td class="num neg">${pctSigned(s.pct)}</td></tr>`).join('')}</tbody></table>
-            <p class="tiny subtle">₹ per sq ft of built-up area · not inflation-adjusted</p>
+            <p class="tiny subtle">₹ per sq ft of built-up area, at each project’s own prices</p>
           </div>
           <div class="lp-block">
-            <p class="meta-label">Estimated versus actual, Tech Park A</p>
+            <p class="meta-label">Budget versus final cost, Tech Park A</p>
             <div class="lp-bars">${bars.map(r => `<div class="lp-bar-row"><span>${esc(catLabel(r.line.category).split(' (')[0].split(' and ')[0])}</span><div class="lp-bar-pair"><i class="lg-est" style="width:${r.line.estimate / maxB * 100}%"></i><i class="lg-out" style="width:${r.outturn / maxB * 100}%"></i></div><b class="${r.status === 'over' ? 'neg' : 'pos'}">${pctSigned(r.pct)}</b></div>`).join('')}</div>
-            <div class="legend-inline"><span><i class="lg lg-est"></i>Estimate</span><span><i class="lg lg-out"></i>Actual</span></div>
+            <div class="legend-inline"><span><i class="lg lg-est"></i>Budget</span><span><i class="lg lg-out"></i>Final cost</span></div>
           </div>
           <div class="lp-block lp-profit">
             <div><span class="meta-label">Projected profit</span><b>${cr(base.profit)}</b></div>
             <div><span class="meta-label">Profit margin</span><b>${pct(base.margin)}</b></div>
-            <div><span class="meta-label">Equity IRR</span><b>${pct(base.irr)}</b></div>
+            <div><span class="meta-label">Return (IRR)</span><b>${pct(base.irr)}</b></div>
           </div>
           <div class="lp-block">
-            <p class="meta-label">Scenarios: equity IRR</p>
+            <p class="meta-label">What-ifs: return (IRR)</p>
             ${scen.map(s => `<div class="lp-scen"><span>${s.n}</span><div class="bar"><div class="bar-fill ${s.r.irr < proposed.assumptions.hurdle ? 'below' : 'new'}" style="width:${s.r.irr / 0.25 * 100}%"></div></div><b>${pct(s.r.irr)}</b></div>`).join('')}
           </div>
         </div>
@@ -88,7 +88,7 @@ function renderLanding() {
         <li><b>Every number is traceable.</b> Variances use stated formulas, and each benchmark shows which projects it came from and how they differ.</li>
         <li><b>Missing data stays missing.</b> Blank or invalid values are flagged, never treated as zero, and final costs are shown only when every category is covered.</li>
         <li><b>Reasons are recorded, not assumed.</b> SiteSense does not infer causes from correlations. Unverified reasons are labelled as such.</li>
-        <li><b>Your data stays with you.</b> Spreadsheets are read in your browser and projects are stored on your device.</li>
+        <li><b>Your data is yours.</b> Projects are stored in your private account; only you can see them. Spreadsheets are read in your browser, and you can export or delete everything at any time. <a class="link" href="#/privacy">Privacy notice</a></li>
       </ul>
     </div>
   </section>
@@ -96,8 +96,43 @@ function renderLanding() {
   <section class="l-cta-band">
     <div class="l-wrap l-cta-inner">
       <h2>See what your last projects can teach the next one.</h2>
-      <p>Explore with demonstration data, or import your own cost history.</p>
-      <div class="l-cta"><a class="btn btn-light btn-lg" href="#/overview">Explore SiteSense</a><a class="btn btn-ghost-light btn-lg" href="#/import">Import cost data</a></div>
+      <p>Try the sample projects in 30 seconds, or create a free account and upload your own cost history. Free during the pilot.</p>
+      <div class="l-cta"><a class="btn btn-light btn-lg" href="#/demo">Try the sample projects</a><a class="btn btn-ghost-light btn-lg" href="#/signin">Create a free account</a></div>
+    </div>
+  </section>`;
+}
+
+// Privacy notice (public). Plain statement of what is collected, where it goes and how to remove it.
+function renderPrivacy() {
+  $('#landing').innerHTML = `
+  <section class="l-section">
+    <div class="l-wrap prose privacy">
+      <p class="l-eyebrow">Privacy notice</p>
+      <h1>How SiteSense handles your data</h1>
+      <p class="muted">Last updated 23 October 2026. SiteSense is a pilot product built for an AI hackathon.</p>
+      <h2>What we collect</h2>
+      <ul>
+        <li><b>Your account:</b> name and email address (required), and company, phone and office address only if you add them in Settings.</li>
+        <li><b>Your project data:</b> the projects, cost figures, reasons and assumptions you enter or import. The spreadsheet file itself is read in your browser and is never uploaded; only the cost lines you choose to import are saved.</li>
+        <li><b>Assistant questions:</b> when you use the assistant, your question and a summary of your own projects are sent to answer it. Free-text notes are not included.</li>
+      </ul>
+      <h2>Who processes it</h2>
+      <ul>
+        <li><b>Supabase</b> stores your account and projects and handles sign-in. Row level security means each account can only read its own rows.</li>
+        <li><b>Vercel</b> hosts the website.</li>
+        <li><b>Google (Gemini)</b> generates assistant answers, only when you ask a question. It does not receive your profile details.</li>
+      </ul>
+      <p>These providers may process data outside India. We don’t sell your data or use it for advertising.</p>
+      <h2>Your choices</h2>
+      <ul>
+        <li>Export all your projects at any time from <b>Settings → Export workspace</b>.</li>
+        <li>Delete your account and every project in it from <b>Settings → Delete my account</b>.</li>
+        <li>Signing out removes your projects and assistant chat from that browser; they stay in your account.</li>
+        <li>On a shared computer, tick “This is a shared computer” when you sign in to be signed out after 30 minutes without activity.</li>
+      </ul>
+      <h2>Sample data</h2>
+      <p>Projects labelled “Demo” are fictional and illustrative. They are not records from any real developer.</p>
+      <div class="l-cta mt"><a class="btn btn-primary" href="#/signin">Create a free account</a><a class="btn btn-secondary" href="#/">Back to home</a></div>
     </div>
   </section>`;
 }

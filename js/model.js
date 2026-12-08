@@ -19,6 +19,9 @@ const FIELDS = [
   { key: 'constructionTotal', label: 'Construction cost (total)', kind: 'money', importOnly: true, syn: ['construction cost', 'construction costs', 'hard cost', 'hard costs', 'construction budget', 'civil cost', 'building cost'], not: ['per sq', 'psf', 'rate', 'period', 'month', 'duration', 'start', 'per sqft'] },
   { key: 'approvals', label: 'Approvals and statutory fees', kind: 'money', unit: '₹ Cr', group: 'Costs', required: true, syn: ['approvals and statutory', 'approval cost', 'approval fees', 'approvals', 'statutory', 'sanction fees', 'premium fsi', 'approval'], not: ['period', 'month', 'duration', 'time'] },
   { key: 'soft', label: 'Soft costs', kind: 'money', unit: '₹ Cr', group: 'Costs', required: true, syn: ['soft cost', 'soft costs', 'professional fees', 'consultant fees', 'design fees', 'pre operative'] },
+  { key: 'constructionGstPct', label: 'GST on construction', kind: 'pct', unit: '% of construction', group: 'Costs', def: 0, hint: 'Leave at 0% if your construction rate already includes GST', syn: ['gst on construction', 'gst rate', 'gst'] },
+  { key: 'constructionInflationPct', label: 'Construction price inflation', kind: 'pct', unit: '% a year', group: 'Costs', def: 0, hint: 'How fast building costs rise while you build. Applied to each month’s spend', syn: ['construction escalation', 'cost escalation', 'construction inflation', 'escalation'] },
+  { key: 'stampDutyPct', label: 'Stamp duty and registration on land', kind: 'pct', unit: '% of land cost', group: 'Costs', def: 0, hint: 'Leave at 0% if the land cost already includes it', syn: ['stamp duty', 'registration'] },
   { key: 'overheadPerMonth', label: 'Site overheads per month of delay', kind: 'money', unit: '₹ Cr / month', group: 'Costs', def: 0.25, syn: ['site overheads', 'site overhead', 'overheads per month', 'monthly overhead', 'prelims per month'] },
 
   { key: 'splitSteel', label: 'Steel', kind: 'pct', unit: '% of construction', group: 'Construction split', def: 0.25, syn: ['steel share', 'steel %', 'steel percent'] },
@@ -30,15 +33,21 @@ const FIELDS = [
   { key: 'buildMonths', label: 'Construction period', kind: 'months', unit: 'months', group: 'Timeline', required: true, syn: ['construction period', 'construction months', 'build period', 'construction duration', 'build months', 'construction time'] },
   { key: 'leaseUpMonths', label: 'Lease-up period', kind: 'months', unit: 'months', group: 'Timeline', def: 12, syn: ['lease up', 'leaseup', 'stabilisation period', 'stabilization period'] },
 
-  { key: 'debtShare', label: 'Debt share of cost', kind: 'pct', unit: '%', group: 'Finance', def: 0.6, syn: ['loan to cost', 'ltc', 'debt share', 'debt funding', 'leverage', 'debt %', 'debt'], not: ['interest', 'rate', 'cost of debt', 'service'] },
-  { key: 'interestRate', label: 'Interest rate', kind: 'pct', unit: '% a year', group: 'Finance', def: 0.11, syn: ['interest rate', 'rate of interest', 'cost of debt', 'interest', 'coupon'] },
+  { key: 'debtShare', label: 'Loan share of costs (before interest)', kind: 'pct', unit: '%', group: 'Finance', def: 0.6, hint: 'Interest and loan fees are added to the loan on top, so the final loan-to-cost is higher (shown in the results)', syn: ['loan to cost', 'ltc', 'debt share', 'debt funding', 'leverage', 'debt %', 'debt'], not: ['interest', 'rate', 'cost of debt', 'service'] },
+  { key: 'interestRate', label: 'Interest rate', kind: 'pct', unit: '% a year, charged monthly', group: 'Finance', def: 0.11, syn: ['interest rate', 'rate of interest', 'cost of debt', 'interest', 'coupon'] },
+
+  { key: 'loanFeePct', label: 'Loan processing fee', kind: 'pct', unit: '% of each drawdown', group: 'Finance', def: 0, syn: ['processing fee', 'loan fee', 'upfront fee', 'arrangement fee'] },
 
   { key: 'rent', label: 'Rent', kind: 'rate', unit: '₹ / sq ft / month', group: 'Revenue', required: true, syn: ['rent per sq ft', 'rental rate', 'lease rental', 'lease rate', 'rent', 'rental'], not: ['lease up', 'escalation', 'free', 'income', 'period'] },
   { key: 'occupancy', label: 'Stabilised occupancy', kind: 'pct', unit: '%', group: 'Revenue', def: 0.9, syn: ['stabilised occupancy', 'stabilized occupancy', 'occupancy'] },
   { key: 'exitCap', label: 'Exit cap rate', kind: 'pct', unit: '%', group: 'Revenue', required: true, syn: ['exit cap', 'cap rate', 'exit yield', 'capitalisation rate', 'capitalization rate', 'capitalisation'] },
+  { key: 'opexLeakagePct', label: 'Running costs not recovered from tenants', kind: 'pct', unit: '% of rent', group: 'Revenue', def: 0, hint: 'Property tax, insurance and maintenance you pay. Many office deals lose 5–15% of rent here', syn: ['opex leakage', 'non recoverable', 'leakage', 'operating cost'] },
+  { key: 'rentFreeMonths', label: 'Rent-free period per new lease', kind: 'months', unit: 'months', group: 'Revenue', def: 0, syn: ['rent free', 'rent-free', 'fit out period'] },
+  { key: 'brokerageMonths', label: 'Leasing brokerage', kind: 'months', unit: 'months of rent', group: 'Revenue', def: 0, syn: ['leasing brokerage', 'brokerage months'] },
   { key: 'saleCost', label: 'Sale costs', kind: 'pct', unit: '% of value', group: 'Revenue', def: 0.01, syn: ['sale costs', 'sale cost', 'sales costs', 'sales cost', 'transaction costs', 'transaction cost', 'disposal cost', 'brokerage'] },
 
   { key: 'hurdle', label: 'Hurdle rate (target equity IRR)', kind: 'pct', unit: '%', group: 'Target', def: 0.15, syn: ['hurdle', 'target irr', 'required return', 'target return'] },
+  { key: 'minProfitOnCost', label: 'Minimum profit on cost', kind: 'pct', unit: '% of total cost', group: 'Target', def: 0.15, hint: '“Go” also needs this, so a high return made only by borrowing more is flagged', syn: ['profit on cost', 'minimum margin', 'return on cost'] },
 
   { key: 'totalCost', label: 'Total development cost', kind: 'money', importOnly: true, syn: ['total development cost', 'total project cost', 'total cost', 'tdc'], not: ['per', 'incl finance', 'including finance', 'incl interest', 'including interest', 'with interest', 'with finance'] },
 ];
@@ -80,6 +89,10 @@ function validate(a) {
   if (!errors.occupancy && a.occupancy > 1) errors.occupancy = 'Cannot exceed 100%';
   if (!errors.debtShare && a.debtShare > 0.95) errors.debtShare = 'Keep below 95%';
   if (!errors.saleCost && a.saleCost > 0.2) errors.saleCost = 'Looks too high';
+  if (!errors.opexLeakagePct && a.opexLeakagePct > 0.6) errors.opexLeakagePct = 'Looks too high';
+  if (!errors.constructionGstPct && a.constructionGstPct > 0.28) errors.constructionGstPct = 'Above the highest GST rate';
+  if (!errors.constructionInflationPct && a.constructionInflationPct > 0.3) errors.constructionInflationPct = 'Looks too high';
+  if (!errors.loanFeePct && a.loanFeePct > 0.05) errors.loanFeePct = 'Looks too high';
   const split = (a.splitSteel || 0) + (a.splitCement || 0) + (a.splitLabour || 0) + (a.splitOther || 0);
   if (Math.abs(split - 1) > 0.001) errors.split = `Construction split adds up to ${(split * 100).toFixed(1)}%; it must total 100%`;
   if (!errors.leasableSqft && !errors.buaSqft && a.leasableSqft > a.buaSqft * 1.3) warnings.leasableSqft = 'Leasable area is much larger than built-up area. Check the units.';
@@ -102,59 +115,72 @@ function runModel(a, s) {
   const esc = { steel: (s.steel || 0) / 100 + all, cement: (s.cement || 0) / 100 + all, labour: (s.labour || 0) / 100 + all, other: all };
   const rent = a.rent * (1 + (s.rentChg || 0) / 100);
   const rate = Math.max(0, a.interestRate + (s.rateChg || 0) / 100);
-  const consBase = constructionBase(a);
+  const exitCap = Math.max(0.01, a.exitCap + (s.capChg || 0) / 100);
+  const gst = a.constructionGstPct || 0, infl = a.constructionInflationPct || 0, stamp = a.stampDutyPct || 0, fee = a.loanFeePct || 0;
+  const leak = a.opexLeakagePct || 0, rentFree = Math.max(0, Math.round(a.rentFreeMonths || 0)), brokerage = a.brokerageMonths || 0;
+  const consBase = constructionBase(a) * (1 + gst);
   const approvalSpread = Math.max(1, start);
 
-  const lines = { land: 0, approvals: 0, steel: 0, cement: 0, labour: 0, other: 0, soft: 0, overheads: 0 };
+  const lines = { land: 0, approvals: 0, steel: 0, cement: 0, labour: 0, other: 0, soft: 0, overheads: 0, leasing: 0 };
   const cost = new Array(exit + 1).fill(0);
 
   for (let m = 0; m <= exit; m++) {
     let c = 0;
-    if (m === 0) { c += a.land; lines.land += a.land; }
+    if (m === 0) { const v = a.land * (1 + stamp); c += v; lines.land += v; }
     if (m < approvalSpread) { const v = a.approvals / approvalSpread; c += v; lines.approvals += v; }
     if (m < completion) { const v = a.soft / completion; c += v; lines.soft += v; }
     if (m >= start && m < completion) {
       for (const k of PACKAGES) {
-        const v = (consBase * split[k] / build) * (m >= escFrom ? 1 + esc[k] : 1);
+        const v = (consBase * split[k] / build) * (m >= escFrom ? 1 + esc[k] : 1) * Math.pow(1 + infl, m / 12);
         c += v; lines[k] += v;
       }
       if (m >= start + Math.round(a.buildMonths)) { c += a.overheadPerMonth; lines.overheads += a.overheadPerMonth; }
     }
+    if (m === completion && brokerage > 0) { const v = brokerage * a.leasableSqft * rent * a.occupancy / 1e7; c += v; lines.leasing += v; }
     cost[m] = c;
   }
 
   const total = Object.values(lines).reduce((x, y) => x + y, 0);
   const equityTarget = (1 - a.debtShare) * total;
-  const noi = (a.leasableSqft * rent * 12 * a.occupancy) / 1e7;
-  const exitValue = noi / a.exitCap;
+  const noi = (a.leasableSqft * rent * 12 * a.occupancy * (1 - leak)) / 1e7;
+  const exitValue = noi / exitCap;
 
-  let equityIn = 0, debt = 0, interest = 0;
-  const flows = [];
+  let equityIn = 0, debt = 0, interest = 0, fees = 0, peakDebt = 0;
+  const flows = [], unlev = [], ledger = [];
   for (let m = 0; m <= exit; m++) {
-    const accrued = debt * rate / 12;   // interest capitalised into the loan
+    const accrued = debt * rate / 12;   // interest capitalised into the loan (nominal annual rate, charged monthly)
     debt += accrued; interest += accrued;
-    const fromEquity = Math.min(cost[m], Math.max(0, equityTarget - equityIn));
+    const fromEquity = Math.min(cost[m], Math.max(0, equityTarget - equityIn));   // equity goes in first, then the loan
     equityIn += fromEquity;
-    debt += cost[m] - fromEquity;
-    let f = -fromEquity;
+    const draw = cost[m] - fromEquity;
+    const feeM = draw * fee;
+    debt += draw + feeM; fees += feeM;
+    peakDebt = Math.max(peakDebt, debt);
+    let f = -fromEquity, income = 0;
     if (m >= completion && m < exit) {
-      const occ = a.occupancy * (m - completion + 1) / (exit - completion);
-      f += (a.leasableSqft * rent * occ) / 1e7;
+      const paying = Math.max(0, Math.min(1, (m - completion + 1 - rentFree) / (exit - completion)));
+      income = (a.leasableSqft * rent * a.occupancy * paying * (1 - leak)) / 1e7;
+      f += income;
     }
-    if (m === exit) { f += exitValue * (1 - a.saleCost) - debt; debt = 0; }
+    let sale = 0, repay = 0;
+    if (m === exit) { sale = exitValue * (1 - a.saleCost); repay = debt; f += sale - debt; debt = 0; }
     flows.push(f);
+    unlev.push(-cost[m] + income + sale);
+    ledger.push({ month: m, cost: cost[m], equity: fromEquity, loanDraw: draw, fee: feeM, interest: accrued, income, sale, repay, debt, equityFlow: f });
   }
 
   const profit = flows.reduce((x, y) => x + y, 0);
   const netSale = exitValue * (1 - a.saleCost);
-  const devCost = total + interest;
+  const devCost = total + interest + fees;
   const leaseRent = profit - netSale + devCost;
   // Projected revenue = net sale proceeds + rent received during lease-up.
   // Projected profit = revenue − total project cost (incl. interest), which equals the equity profit above.
   const revenue = netSale + leaseRent;
   return {
-    lines, total, interest, completion, exit, equityIn, noi, exitValue, profit, flows, rate,
+    lines, total, interest, fees, completion, exit, equityIn, noi, exitValue, profit, flows, rate, ledger,
     irr: annualIrr(flows),
+    irrUnlevered: annualIrr(unlev),
+    ltc: devCost ? peakDebt / devCost : NaN,   // loan at its peak ÷ total cost including interest and fees
     yoc: noi / devCost,
     construction: lines.steel + lines.cement + lines.labour + lines.other,
     devCost, revenue, netSale, leaseRent,
@@ -177,11 +203,30 @@ function annualIrr(flows) {
   return Math.pow(1 + (lo + hi) / 2, 12) - 1;
 }
 
-function decision(irr, hurdle) {
-  if (!Number.isFinite(irr)) return { key: 'rescope', label: 'Re-scope', note: 'Return could not be computed' };
-  if (irr >= hurdle) return { key: 'go', label: 'Go', note: 'Meets the target' };
-  if (irr >= hurdle - 0.03) return { key: 'hold', label: 'Hold', note: 'Within 3 points of the target' };
-  return { key: 'rescope', label: 'Re-scope', note: 'More than 3 points below the target' };
+// x (optional) = { profit, roi, minRoc }: Go also needs profit on cost ≥ minRoc, so leverage alone can't make a Go.
+function decision(irr, hurdle, x = {}) {
+  if (!Number.isFinite(irr)) return Number.isFinite(x.profit) && x.profit < 0
+    ? { key: 'rescope', label: 'Re-scope', note: 'Equity is lost: the project does not pay back what you put in' }
+    : { key: 'rescope', label: 'Re-scope', note: 'Return could not be computed' };
+  let d = irr >= hurdle ? { key: 'go', label: 'Go', note: 'Meets the target' }
+    : irr >= hurdle - 0.03 ? { key: 'hold', label: 'Hold', note: 'Within 3 points of the target' }
+    : { key: 'rescope', label: 'Re-scope', note: 'More than 3 points below the target' };
+  if (d.key === 'go' && Number.isFinite(x.roi) && Number.isFinite(x.minRoc) && x.roi < x.minRoc) d = { key: 'hold', label: 'Hold', note: `The return meets the target, but profit is only ${(x.roi * 100).toFixed(1)}% of cost (target ${(x.minRoc * 100).toFixed(1)}%): it depends on borrowing` };
+  return d;
+}
+const decisionFor = (a, r) => decision(r.irr, a.hurdle, { profit: r.profit, roi: r.roi, minRoc: Number.isFinite(a.minProfitOnCost) ? a.minProfitOnCost : 0.15 });
+
+// Inputs that are switched off (0) and usually matter: listed so a result is never read as more complete than it is.
+function notIncluded(a) {
+  const out = [];
+  if (!a.constructionInflationPct) out.push('construction price inflation');
+  if (!a.opexLeakagePct) out.push('running costs not recovered from tenants');
+  if (!a.rentFreeMonths) out.push('rent-free periods');
+  if (!a.brokerageMonths) out.push('leasing brokerage');
+  if (!a.loanFeePct) out.push('loan fees');
+  if (!a.stampDutyPct) out.push('stamp duty (unless in the land cost)');
+  if (!a.constructionGstPct) out.push('GST (unless in the construction rate)');
+  return out;
 }
 
 const BASE_INPUTS = { steel: 0, cement: 0, labour: 0, delay: 0 };
@@ -201,7 +246,7 @@ function autoSummary(a, base, sc, s, items, allApproved) {
   if (!items.length) return `${when}, the project is tracking its feasibility. Equity IRR is ${pct(base.irr)}.`;
   const consDelta = sc.construction - base.construction;
   const consPct = consDelta / base.construction;
-  const dec = decision(sc.irr, a.hurdle);
+  const dec = decisionFor(a, sc);
   let t = `${when}, construction is forecast ${consDelta >= 0 ? 'over' : 'under'} budget by ${cr(Math.abs(consDelta))} (${pct(Math.abs(consPct))}), driven mainly by ${items[0].title.toLowerCase()}. `;
   if (s.delay) t += `Completion moves from month ${base.completion} to ${sc.completion}. `;
   t += `Equity IRR moves from ${pct(base.irr)} to ${pct(sc.irr)}, ${sc.irr >= a.hurdle ? 'still above' : 'below'} the ${pct(a.hurdle)} hurdle, and equity profit changes by ${crSigned(sc.profit - base.profit)}.`;

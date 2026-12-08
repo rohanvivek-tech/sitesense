@@ -2,7 +2,9 @@
 // This rule-based reader is the stand-in for AI extraction; every value is shown with its source cell
 // and must be reviewed before a project is created.
 
-const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+// SheetJS 0.20.3 from the official SheetJS CDN (fixes the parsing flaws in 0.18.x), pinned by integrity hash.
+const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+const XLSX_SRI = 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT';
 let xlsxPromise = null;
 
 function loadXlsx() {
@@ -10,7 +12,7 @@ function loadXlsx() {
   if (!xlsxPromise) {
     xlsxPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = XLSX_URL;
+      s.src = XLSX_URL; s.integrity = XLSX_SRI; s.crossOrigin = 'anonymous';
       s.onload = () => resolve(window.XLSX);
       s.onerror = () => { xlsxPromise = null; reject(new Error('Could not load the spreadsheet reader. Check your internet connection and try again.')); };
       document.head.appendChild(s);
@@ -219,8 +221,10 @@ const COST_FIELDS = [
   { key: 'category', label: 'Cost item or category', required: true, syn: ['cost category', 'category', 'cost head', 'head', 'cost code description', 'description', 'item', 'package', 'work package', 'trade', 'particulars', 'element', 'line item'] },
   { key: 'estimate', label: 'Original budget', required: true, money: true, syn: ['original estimate', 'original budget', 'estimated cost', 'estimate', 'feasibility', 'feasibility budget', 'sanctioned budget', 'budget', 'boq amount', 'planned cost', 'base budget'] },
   { key: 'revised', label: 'Revised budget', money: true, syn: ['revised budget', 'revised estimate', 'revised', 'current budget', 'approved budget', 'latest budget'] },
-  { key: 'committed', label: 'Committed (orders placed)', money: true, syn: ['committed', 'commitment', 'commitments', 'po value', 'contract value', 'awarded', 'order value'] },
-  { key: 'actual', label: 'Spent so far', money: true, syn: ['actual cost', 'actual to date', 'actual', 'cost to date', 'spent', 'incurred', 'expenditure', 'paid', 'actuals'] },
+  { key: 'changeOrders', label: 'Approved change orders', money: true, syn: ['approved change orders', 'approved cos', 'change orders', 'change order value', 'approved variations', 'variations', 'approved vos', 'vo value', 'co value'] },
+  { key: 'committed', label: 'Committed (orders placed)', money: true, syn: ['committed', 'commitment', 'commitments', 'po value', 'contract value', 'awarded', 'order value', 'orders placed'] },
+  { key: 'actual', label: 'Spent so far', money: true, syn: ['actual cost', 'actual to date', 'actual', 'cost to date', 'spent', 'incurred', 'expenditure', 'paid', 'actuals', 'to date', 'cumulative', 'amount certified', 'certified', 'value of work done', 'work done', 'billed to date'] },
+  { key: 'retention', label: 'Retention held', money: true, syn: ['retention', 'retention money', 'retention held', 'retention amount'] },
   { key: 'forecast', label: 'Expected final cost', money: true, syn: ['forecast final cost', 'forecast final', 'forecast', 'eac', 'estimate at completion', 'anticipated final cost', 'afc', 'projected final', 'final cost', 'outturn'] },
   { key: 'period', label: 'Period or date', syn: ['period', 'month', 'date', 'quarter', 'as of', 'as at', 'reporting period'] },
   { key: 'reason', label: 'Reason it went over', syn: ['variance reason', 'reason', 'remarks', 'remark', 'comment', 'comments', 'notes', 'explanation', 'cause'] },
@@ -268,14 +272,53 @@ function headerScore(cell) {
   return COST_FIELDS.some(f => f.syn.some(s => t === normText(s) || t.includes(normText(s)))) ? 1 : 0;
 }
 
-function detectHeaderRow(rows) {
+// Best header row in the first 20 rows. Returns { idx, score }.
+function detectHeaderInfo(rows) {
   let best = 0, bestScore = 0;
   for (let i = 0; i < Math.min(rows.length, 20); i++) {
     const score = (rows[i] || []).reduce((a, c) => a + (typeof c === 'string' ? headerScore(c) : 0), 0);
     if (score > bestScore) { best = i; bestScore = score; }
   }
+  return { idx: best, score: bestScore };
+}
+function detectHeaderRow(rows) { return detectHeaderInfo(rows).idx; }
+
+// The sheet that looks most like a cost table (a "Summary" tab placed first shouldn't win by default).
+function bestSheetIndex(sheets) {
+  let best = 0, bestScore = -1;
+  sheets.forEach((s, i) => {
+    const info = detectHeaderInfo(s.rows);
+    const dataRows = s.rows.slice(info.idx + 1).filter(r => r && r.some(c => typeof c === 'number')).length;
+    const score = info.score * 10 + Math.min(dataRows, 50);
+    if (score > bestScore) { best = i; bestScore = score; }
+  });
   return best;
 }
+
+// Two-row headers ("Budget" over "Original | Revised"): merge them into one label per column.
+// Returns { headers, dataStart, merged }.
+function headerRows(rows, idx) {
+  const top = (rows[idx] || []).slice();
+  const next = rows[idx + 1] || [];
+  const nextText = next.filter(c => typeof c === 'string' && c.trim());
+  const nextNums = next.filter(c => typeof c === 'number');
+  const underBlank = next.some((c, i) => typeof c === 'string' && c.trim() && !(top[i] !== null && top[i] !== undefined && String(top[i]).trim()));
+  const looksLikeSub = nextText.length >= 2 && !nextNums.length && underBlank && nextText.every(t => t.length <= 40 && parseAmount(t, 'cr').value === null);
+  if (!looksLikeSub) return { headers: top, dataStart: idx + 1, merged: false };
+  const width = Math.max(top.length, next.length);
+  const filled = [];
+  let last = '';
+  for (let c = 0; c < width; c++) {
+    const t = top[c] !== null && top[c] !== undefined && String(top[c]).trim() ? String(top[c]).trim() : '';
+    if (t) last = t; else if (!(next[c] && String(next[c]).trim())) last = '';
+    filled.push(t || last);
+  }
+  const headers = filled.map((t, c) => [t, next[c] !== null && next[c] !== undefined ? String(next[c]).trim() : ''].filter(Boolean).join(' ') || null);
+  return { headers, dataStart: idx + 2, merged: true };
+}
+
+const gstBasisOf = h => { const t = normText(h); return /\b(incl|including|inclusive)\b.*\bgst\b|\bgst\b.*\b(incl|including|inclusive)\b/.test(t) ? 'incl' : /\b(excl|excluding|exclusive|without)\b.*\bgst\b|\bgst\b.*\b(excl|excluding|exclusive)\b|\bbasic\b/.test(t) ? 'excl' : null; };
+const PERIOD_ONLY = /\b(this month|current month|for the month|monthly|this period|current period|this quarter)\b/;
 
 function guessMapping(headers) {
   const map = {};
@@ -287,18 +330,33 @@ function guessMapping(headers) {
     for (const f of COST_FIELDS) {
       for (const s of f.syn) {
         const sn = normText(s);
-        const score = t === sn ? 100 + sn.length : (` ${t} `).includes(` ${sn} `) ? sn.length : 0;
-        if (score) scored.push({ field: f.key, col, score });
+        let score = t === sn ? 100 + sn.length : (` ${t} `).includes(` ${sn} `) ? sn.length : 0;
+        if (!score) continue;
+        if (f.money) {
+          if (PERIOD_ONLY.test(t)) score -= 50;                 // prefer cumulative "to date" figures
+          const g = gstBasisOf(h);
+          if (g === 'incl') score -= 3; else if (g === 'excl') score += 1;   // compare like with like, net of GST
+        }
+        scored.push({ field: f.key, col, score });
       }
     }
   });
-  scored.sort((a, b) => b.score - a.score);
+  scored.sort((a, b) => b.score - a.score || a.col - b.col);
   for (const s of scored) {
     if (map[s.field] !== undefined || used.has(s.col)) continue;
     map[s.field] = s.col; used.add(s.col);
   }
   for (const f of COST_FIELDS) if (map[f.key] === undefined) map[f.key] = null;
   return map;
+}
+
+// Warn when the budget and spend columns are on different GST bases.
+function gstMismatch(headers, map) {
+  const est = map.estimate !== null && map.estimate !== undefined ? gstBasisOf(headers[map.estimate]) : null;
+  const act = map.actual !== null && map.actual !== undefined ? gstBasisOf(headers[map.actual]) : null;
+  if (est && act && est !== act) return `The budget column is ${est === 'incl' ? 'including' : 'excluding'} GST but the spent column is ${act === 'incl' ? 'including' : 'excluding'} GST. Pick columns on the same basis, or the difference will include tax.`;
+  if ((est && !act && map.actual !== null) || (act && !est && map.estimate !== null)) return 'Only one of the budget and spent columns says whether it includes GST. Check both are on the same basis.';
+  return '';
 }
 
 const MISSING_TOKENS = new Set(['', '-', '--', 'na', 'n a', 'nil', 'none', 'null', 'tbc', 'tbd']);
@@ -309,33 +367,58 @@ function parseAmount(v, unit) {
   if (typeof v === 'number') return Number.isFinite(v) ? { value: toCr(v, unit), raw: v } : { value: null, raw: String(v), error: 'Not a number' };
   if (v instanceof Date) return { value: null, raw: v.toISOString().slice(0, 10), error: 'A date, not an amount' };
   const raw = String(v).trim();
-  const low = raw.toLowerCase();
+  let low = raw.toLowerCase().replace(/[−–—]/g, '-');
   if (MISSING_TOKENS.has(normText(low))) return { value: null, raw };
-  let txt = low.replace(/₹|rs\.?|inr/g, '').replace(/,/g, '').replace(/\s+/g, '');
+  // drop tax notes such as "(incl. GST)" or "excl GST"
+  low = low.replace(/\(?\s*(incl|excl|including|excluding|inclusive|exclusive)\.?\s*(of\s*)?gst\s*\)?/g, '');
+  // "1 crore 20 lakh"
+  const mixed = low.replace(/₹|rs\.?|inr|,/g, '').trim().match(/^(-?\d+(?:\.\d+)?)\s*(?:crores?|cr)\.?\s*(\d+(?:\.\d+)?)\s*(?:lakhs?|lacs?|l)\.?$/);
+  if (mixed) return { value: toCr(parseFloat(mixed[1]) + parseFloat(mixed[2]) / 100, 'cr'), raw };
+  let txt = low.replace(/₹|rs\.?|inr/g, '').replace(/,/g, '').replace(/\s+/g, '').replace(/\.$/, '');
   let neg = false;
   if (/^\(.*\)$/.test(txt)) { neg = true; txt = txt.slice(1, -1); }
   let u = unit;
-  if (/(crore|crores|cr)$/.test(txt)) { u = 'cr'; txt = txt.replace(/(crores|crore|cr)$/, ''); }
-  else if (/(lakhs|lakh|lacs|lac|l)$/.test(txt)) { u = 'lakh'; txt = txt.replace(/(lakhs|lakh|lacs|lac|l)$/, ''); }
+  if (/(crores|crore|cr)\.?$/.test(txt)) { u = 'cr'; txt = txt.replace(/(crores|crore|cr)\.?$/, ''); }
+  else if (/(lakhs|lakh|lacs|lac|l)\.?$/.test(txt)) { u = 'lakh'; txt = txt.replace(/(lakhs|lakh|lacs|lac|l)\.?$/, ''); }
+  else if (/(million|mn)\.?$/.test(txt)) { u = 'million'; txt = txt.replace(/(million|mn)\.?$/, ''); }
   if (!/^-?\d*\.?\d+$/.test(txt)) return { value: null, raw, error: `“${raw}” is not a number` };
   const n = parseFloat(txt) * (neg ? -1 : 1);
   return { value: toCr(n, u), raw };
 }
-function toCr(n, unit) { const v = unit === 'lakh' ? n / 100 : unit === 'rupees' ? n / 1e7 : n; return Math.round(v * 1e6) / 1e6; }
+function toCr(n, unit) { const v = unit === 'lakh' ? n / 100 : unit === 'rupees' ? n / 1e7 : unit === 'million' ? n / 10 : n; return Math.round(v * 1e6) / 1e6; }
 
-function guessUnit(rows, headerIdx, map) {
-  const headers = (rows[headerIdx] || []).map(h => normText(h)).join(' ');
-  if (/lakh|lac/.test(headers)) return 'lakh';
-  if (/crore|\bcr\b/.test(headers)) return 'cr';
-  const col = map.estimate ?? map.actual;
-  if (col === null || col === undefined) return 'cr';
-  const vals = rows.slice(headerIdx + 1).map(r => r && r[col]).filter(v => typeof v === 'number' && v > 0);
-  const m = median(vals);
-  if (!isNum(m)) return 'cr';
-  if (m >= 1e5) return 'rupees';
-  if (m >= 500) return 'lakh';
-  return 'cr';
+// Unit named in a piece of text, matching whole words only ("placed" is not "lac").
+function unitInText(raw) {
+  const t = String(raw || '').toLowerCase();
+  if (/\b(crores?|cr)\b/.test(t)) return 'cr';
+  if (/\b(lakhs?|lacs?)\b/.test(t)) return 'lakh';
+  if (/\b(rs|inr|rupees)\b|₹/.test(t)) return 'rupees';
+  return null;
 }
+
+// Guess the unit and say why. explicit = stated in the file; otherwise it's a guess the user must confirm.
+function guessUnitInfo(rows, headerIdx, map, headers) {
+  const hdrs = headers || rows[headerIdx] || [];
+  const col = map.estimate ?? map.actual ?? map.forecast;
+  const own = col !== null && col !== undefined ? unitInText(hdrs[col]) : null;
+  if (own) return { unit: own, explicit: true, why: `The column “${String(hdrs[col]).trim()}” says ${UNITS[own]}` };
+  const any = hdrs.map(unitInText).find(Boolean);
+  if (any) return { unit: any, explicit: true, why: `A column name says ${UNITS[any]}` };
+  for (let i = Math.max(0, headerIdx - 5); i < headerIdx; i++) {
+    const text = (rows[i] || []).filter(c => typeof c === 'string').join(' ');
+    const u = /\b(amounts?|figures?|values?|all|in)\b/i.test(text) ? unitInText(text) : null;
+    if (u) return { unit: u, explicit: true, why: `The note above the table says ${UNITS[u]}` };
+  }
+  if (col === null || col === undefined) return { unit: 'cr', explicit: false, why: 'No unit found in the file' };
+  const vals = rows.slice(headerIdx + 1).map(r => r && r[col]).filter(v => v !== null && v !== undefined && v !== '')
+    .filter(v => typeof v === 'number' || !unitInText(v)).map(v => parseAmount(v, 'cr').value).filter(v => isNum(v) && v > 0);
+  const m = median(vals);
+  if (!isNum(m)) return { unit: 'cr', explicit: false, why: 'No unit found in the file' };
+  if (m >= 1e5) return { unit: 'rupees', explicit: false, why: 'Guessed from the size of the numbers' };
+  if (m >= 500) return { unit: 'lakh', explicit: false, why: 'Guessed from the size of the numbers' };
+  return { unit: 'cr', explicit: false, why: 'Guessed from the size of the numbers' };
+}
+function guessUnit(rows, headerIdx, map) { return guessUnitInfo(rows, headerIdx, map).unit; }
 
 function parsePeriod(v) {
   if (v === null || v === undefined || v === '') return '';
@@ -349,36 +432,76 @@ function parseComplete(v) {
   if (['no', 'n', 'false', 'open', 'ongoing', 'in progress', 'wip', 'pending', 'active'].includes(t)) return false;
   return null;
 }
-const isTotalLabel = t => /^(grand\s+)?(sub\s*-?\s*)?totals?\b|\btotal\s*$/i.test(String(t || '').trim());
+const isTotalLabel = t => { const s = String(t || '').trim(); return !/^total\s+station\b/i.test(s) && /^(grand\s+)?(sub\s*-?\s*)?totals?\b|\btotal\s*$/i.test(s); };
+// WBS-style item codes: A, A.1, 1, 1.2.3
+const CODE_RE = /^([A-Za-z]|\d{1,3})(\.\d{1,3})*\.?$/;
+const close = (a, b) => isNum(a) && isNum(b) && Math.abs(a - b) <= Math.max(0.005, Math.abs(b) * 0.005);
 
 // Build reviewable rows from a sheet. Nothing is dropped: problems become flags the user acts on.
-function buildCostRows(sheet, headerIdx, map, unit) {
+function buildCostRows(sheet, headerIdx, map, unit, dataStart) {
   const out = [];
   const rows = sheet.rows;
-  for (let i = headerIdx + 1; i < rows.length; i++) {
+  const start = isNum(dataStart) ? dataStart : headerIdx + 1;
+  const moneyKeys = COST_FIELDS.filter(x => x.money).map(f => f.key);
+  for (let i = start; i < rows.length; i++) {
     const r = rows[i] || [];
     if (!r.some(c => c !== null && String(c).trim() !== '')) continue;   // fully blank line
     const get = k => (map[k] === null || map[k] === undefined ? null : r[map[k]]);
-    const row = { rowNum: i + 1 + (sheet.offset || 0), project: get('project') !== null ? String(get('project')).trim() : '', rawCategory: get('category') !== null ? String(get('category')).trim() : '', values: {}, raw: {}, errors: [], warnings: [], period: parsePeriod(get('period')), reason: get('reason') !== null ? String(get('reason')).trim() : '', complete: parseComplete(get('complete')), include: true, duplicateOf: null, isTotal: false };
-    for (const f of COST_FIELDS.filter(x => x.money)) {
-      if (map[f.key] === null || map[f.key] === undefined) { row.values[f.key] = null; continue; }
-      const p = parseAmount(get(f.key), unit);
-      row.values[f.key] = p.value; row.raw[f.key] = p.raw;
+    const row = { rowNum: i + 1 + (sheet.offset || 0), project: get('project') !== null ? String(get('project')).trim() : '', rawCategory: get('category') !== null ? String(get('category')).trim() : '', values: {}, raw: {}, errors: [], warnings: [], period: parsePeriod(get('period')), reason: get('reason') !== null ? String(get('reason')).trim() : '', complete: parseComplete(get('complete')), include: true, duplicateOf: null, isTotal: false, code: null };
+    for (const k of moneyKeys) {
+      const f = COST_FIELD[k];
+      if (map[k] === null || map[k] === undefined) { row.values[k] = null; continue; }
+      const p = parseAmount(get(k), unit);
+      row.values[k] = p.value; row.raw[k] = p.raw;
       if (p.error) row.errors.push(`${f.label}: ${p.error}`);
     }
-    if (!row.rawCategory) row.errors.push('No cost category');
-    if (row.values.estimate === null && !row.errors.some(e => e.startsWith('Original'))) row.warnings.push('No budget figure, so SiteSense can’t tell if it went over');
+    // item code from the first few columns that aren't mapped to a field
+    const mapped = new Set(Object.values(map).filter(c => c !== null));
+    for (let c = 0; c < Math.min(r.length, 3); c++) {
+      if (mapped.has(c)) continue;
+      const v = r[c];
+      if ((typeof v === 'string' || typeof v === 'number') && CODE_RE.test(String(v).trim())) { row.code = String(v).trim().replace(/\.$/, ''); break; }
+    }
+    // a total can be labelled in any text cell, not just the category column
+    const labelled = isTotalLabel(row.rawCategory) || r.some((c, ci) => ci !== map.category && typeof c === 'string' && isTotalLabel(c));
+    if (labelled) { row.isTotal = true; row.include = false; row.warnings.push('Looks like a total, so it’s left out to avoid counting twice (tick to include)'); }
+    if (!row.rawCategory && !row.isTotal) row.errors.push('No cost category');
+    if (row.values.estimate === null && !row.errors.some(e => e.startsWith('Original')) && !row.isTotal) row.warnings.push('No budget figure, so SiteSense can’t tell if it went over');
     if (row.values.estimate === 0) row.warnings.push('Budget is zero; any spending will be flagged to check, not counted as going over');
-    if (row.values.actual === null && row.values.forecast === null) row.warnings.push('Nothing spent or forecast yet');
+    if (row.values.actual === null && row.values.forecast === null && row.values.committed === null && !row.isTotal) row.warnings.push('Nothing spent, committed or forecast yet');
     if (row.values.estimate !== null && row.values.estimate < 0) row.warnings.push('Negative estimate');
-    if (isTotalLabel(row.rawCategory)) { row.isTotal = true; row.include = false; row.warnings.unshift('Looks like a total, so it’s left out to avoid counting twice (tick to include)'); }
     out.push(row);
   }
-  // duplicates within the file: same project + category + period
+  // unlabelled SUM rows: no category, and the budget equals the sum of the rows above since the last total
+  let since = [];
+  for (const row of out) {
+    if (row.isTotal) { since = []; continue; }
+    if (!row.rawCategory && since.length >= 2 && close(row.values.estimate, sum(since.map(x => x.values.estimate || 0)))) {
+      row.isTotal = true; row.include = false;
+      row.errors = row.errors.filter(e => e !== 'No cost category');
+      row.warnings.unshift('Unlabelled row equal to the sum of the rows above: treated as a total and left out');
+      since = [];
+      continue;
+    }
+    since.push(row);
+  }
+  // group headings with sub-items (A above A.1, A.2): leave out the heading so it isn't counted twice
+  for (const row of out) {
+    if (!row.code || row.isTotal) continue;
+    const kids = out.filter(x => x !== row && x.code && x.code.startsWith(row.code + '.') && x.code.split('.').length === row.code.split('.').length + 1);
+    if (!kids.length) continue;
+    const kidSum = sum(kids.map(k => k.values.estimate || 0));
+    row.isParent = true;
+    if (row.values.estimate === null || close(row.values.estimate, kidSum)) {
+      row.include = false;
+      row.warnings.unshift(`Group heading ${row.code} with ${kids.length} sub-items below; left out so it isn’t counted twice (tick to include)`);
+    } else row.warnings.unshift(`Group heading ${row.code}: its budget doesn’t equal its ${kids.length} sub-items (${cr(kidSum)}). Check which to keep`);
+  }
+  // duplicates within the file: same project + category + period (+ code)
   const seen = new Map();
   for (const row of out) {
     if (row.isTotal) continue;
-    const key = `${normText(row.project)}|${normText(row.rawCategory)}|${normText(row.period)}`;
+    const key = `${normText(row.project)}|${normText(row.rawCategory)}|${normText(row.period)}|${row.code || ''}`;
     if (seen.has(key)) {
       const first = seen.get(key);
       const same = JSON.stringify(first.values) === JSON.stringify(row.values);
@@ -388,4 +511,14 @@ function buildCostRows(sheet, headerIdx, map, unit) {
     } else seen.set(key, row);
   }
   return out;
+}
+
+// Price year guessed from the period column, for the "prices are from year" question.
+function guessPriceYear(rows) {
+  const years = [];
+  for (const r of rows) {
+    const m = String(r.period || '').match(/(20\d{2}|19\d{2})/);
+    if (m) years.push(Number(m[1]));
+  }
+  return years.length ? Math.min(...years) : null;
 }

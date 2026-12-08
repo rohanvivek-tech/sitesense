@@ -7,18 +7,22 @@ const isNum = v => typeof v === 'number' && Number.isFinite(v);
 // feas = which feasibility input the category rolls up to.
 const CATEGORIES = [
   { key: 'land', label: 'Land and acquisition', bench: false, feas: 'land', syn: ['land', 'land cost', 'acquisition', 'land premium', 'jda', 'stamp duty'] },
-  { key: 'approvals', label: 'Approvals and statutory', bench: true, feas: 'approvals', syn: ['approval', 'approvals', 'statutory', 'sanction', 'permits', 'liaison', 'fees and charges', 'premium fsi', 'tdr', 'bbmp', 'bda', 'rera'] },
+  { key: 'approvals', label: 'Approvals and statutory', bench: true, feas: 'approvals', syn: ['approval', 'approvals', 'statutory', 'sanction', 'permits', 'liaison', 'fees and charges', 'premium fsi', 'tdr', 'bbmp', 'bda', 'rera', 'labour cess', 'cess', 'bescom', 'bwssb'] },
   { key: 'design', label: 'Design and consultants', bench: true, feas: 'soft', syn: ['design', 'consultant', 'consultants', 'architect', 'professional fees', 'pmc', 'project management', 'engineering fees'] },
   { key: 'siteprep', label: 'Site preparation and earthworks', bench: true, feas: 'construction', syn: ['site preparation', 'earthwork', 'earthworks', 'excavation', 'shoring', 'site clearance', 'dewatering', 'enabling works'] },
   { key: 'substructure', label: 'Substructure and foundations', bench: true, feas: 'construction', syn: ['substructure', 'foundation', 'foundations', 'piling', 'basement', 'raft'] },
   { key: 'superstructure', label: 'Superstructure (RCC and steel)', bench: true, feas: 'construction', syn: ['superstructure', 'rcc', 'structure', 'structural', 'civil works', 'civil', 'concrete', 'steel', 'frame', 'core and shell', 'shell and core'] },
   { key: 'facade', label: 'Facade and envelope', bench: true, feas: 'construction', syn: ['facade', 'façade', 'envelope', 'glazing', 'curtain wall', 'cladding', 'acp', 'windows'] },
-  { key: 'mep', label: 'MEP services', bench: true, feas: 'construction', syn: ['mep', 'mechanical', 'electrical', 'plumbing', 'hvac', 'fire fighting', 'fire protection', 'lifts', 'elevators', 'services', 'dg', 'bms'] },
+  { key: 'mep', label: 'MEP services', bench: true, feas: 'construction', syn: ['mep', 'mechanical', 'electrical', 'plumbing', 'hvac', 'fire fighting', 'fire protection', 'services', 'dg', 'dg sets', 'diesel generator', 'bms', 'substation', 'transformer'] },
+  { key: 'vertical', label: 'Lifts and escalators', bench: true, feas: 'construction', syn: ['lifts', 'lift', 'elevators', 'elevator', 'escalators', 'escalator', 'vertical transportation'] },
+  { key: 'waterproofing', label: 'Waterproofing', bench: true, feas: 'construction', syn: ['waterproofing', 'water proofing', 'damp proofing', 'membrane'] },
   { key: 'finishes', label: 'Finishes and interiors', bench: true, feas: 'construction', syn: ['finishes', 'finishing', 'interiors', 'interior', 'flooring', 'painting', 'false ceiling', 'joinery', 'fit out', 'fitout'] },
-  { key: 'external', label: 'External works and landscaping', bench: true, feas: 'construction', syn: ['external', 'landscaping', 'landscape', 'roads', 'paving', 'boundary wall', 'infrastructure', 'stp', 'external development'] },
+  { key: 'external', label: 'External works and landscaping', bench: true, feas: 'construction', syn: ['external', 'landscaping', 'landscape', 'roads', 'paving', 'boundary wall', 'infrastructure', 'stp', 'external development', 'site development'] },
   { key: 'prelims', label: 'Preliminaries and site overheads', bench: true, feas: 'construction', syn: ['preliminaries', 'prelims', 'site overhead', 'site overheads', 'general conditions', 'temporary works', 'site establishment', 'staff cost'] },
+  { key: 'escalation', label: 'Price escalation (contract clauses)', bench: true, feas: 'construction', syn: ['price escalation', 'escalation', 'price variation', 'price variation clause', 'pvc', 'escalation clause', 'steel escalation'] },
   { key: 'contingency', label: 'Contingency', bench: true, feas: 'soft', syn: ['contingency', 'contingencies', 'escalation provision'] },
   { key: 'marketing', label: 'Marketing and leasing', bench: true, feas: 'soft', syn: ['marketing', 'leasing', 'brokerage', 'sales', 'advertising'] },
+  { key: 'gst', label: 'GST and taxes', bench: false, feas: 'soft', syn: ['gst', 'goods and services tax', 'igst', 'cgst', 'sgst', 'taxes', 'tax'] },
   { key: 'finance', label: 'Finance costs', bench: false, feas: null, syn: ['finance', 'interest', 'financing', 'loan', 'idc', 'bank charges'] },
   { key: 'other', label: 'Other', bench: true, feas: 'soft', syn: ['other', 'misc', 'miscellaneous', 'general'] },
 ];
@@ -98,10 +102,20 @@ function lineComplete(line, project) {
   return project.meta.status === 'completed';
 }
 
-// Final cost for a line: actual if the work is complete, otherwise a recorded forecast, otherwise unknown.
+// Spent so far includes retention held back from contractors (it is owed, just not yet paid).
+const lineSpent = line => isNum(line.actual) ? line.actual + (isNum(line.retention) ? line.retention : 0) : (isNum(line.retention) ? line.retention : null);
+// Current approved budget: the revised budget if recorded, otherwise original plus approved change orders.
+const lineCurrentBudget = line => isNum(line.revised) ? line.revised : isNum(line.estimate) ? line.estimate + (isNum(line.changeOrders) ? line.changeOrders : 0) : null;
+
+// Final cost for a line: what was spent if the work is complete; otherwise the expected final cost,
+// which can never be lower than what is already committed (orders placed) or spent.
+// basis: final | forecast | committed (= at least the committed value; no forecast recorded)
 function lineOutturn(line, project) {
-  if (lineComplete(line, project) && isNum(line.actual)) return { value: line.actual, basis: 'final' };
-  if (isNum(line.forecast)) return { value: line.forecast, basis: 'forecast' };
+  const spent = lineSpent(line);
+  if (lineComplete(line, project) && isNum(spent)) return { value: spent, basis: 'final' };
+  const floor = Math.max(isNum(line.committed) ? line.committed : -Infinity, isNum(spent) ? spent : -Infinity);
+  if (isNum(line.forecast)) return line.forecast >= floor ? { value: line.forecast, basis: 'forecast' } : { value: floor, basis: 'committed' };
+  if (isNum(line.committed)) return { value: floor, basis: 'committed' };
   return { value: null, basis: null };
 }
 
@@ -109,7 +123,9 @@ function lineOutturn(line, project) {
 function analyseLine(line, project) {
   const est = line.estimate;
   const out = lineOutturn(line, project);
-  const res = { line, outturn: out.value, basis: out.basis, variance: null, pct: null, status: 'insufficient', note: '' };
+  const res = { line, outturn: out.value, basis: out.basis, variance: null, pct: null, status: 'insufficient', note: '', currentBudget: lineCurrentBudget(line), varianceCurrent: null, pctCurrent: null };
+  if (isNum(out.value) && isNum(res.currentBudget) && res.currentBudget > 0) { res.varianceCurrent = out.value - res.currentBudget; res.pctCurrent = res.varianceCurrent / res.currentBudget; }
+  if (out.basis === 'committed') res.note = 'No forecast recorded: shown as at least the committed (ordered) value';
   if (!isNum(est) || est === 0) {
     const spent = isNum(out.value) ? out.value : line.actual;
     if (isNum(spent) && spent > 0) { res.status = 'review'; res.note = !isNum(est) ? 'No original estimate recorded' : 'Original estimate is zero'; }
@@ -118,14 +134,15 @@ function analyseLine(line, project) {
     return res;
   }
   if (!isNum(out.value)) {
-    if (isNum(line.actual) && line.actual > est) {
+    const spentNow = lineSpent(line);
+    if (isNum(spentNow) && spentNow > est) {
       // already over, but the final cost is unknown: report the minimum overrun, never as a final variance
       res.status = 'overspent'; res.basis = 'to-date';
-      res.variance = line.actual - est; res.pct = res.variance / est;
+      res.variance = spentNow - est; res.pct = res.variance / est;
       res.note = 'Spend to date already exceeds the estimate; final cost not yet known';
       return res;
     }
-    res.note = isNum(line.actual) ? `In progress: ${pct(line.actual / est, 0)} of estimate spent to date; no forecast final cost` : 'No actual or forecast cost recorded';
+    res.note = isNum(spentNow) ? `In progress: ${pct(spentNow / est, 0)} of estimate spent to date; no forecast or committed value` : 'No actual, committed or forecast cost recorded';
     return res;
   }
   res.variance = out.value - est;
@@ -142,10 +159,13 @@ function analyseProject(project) {
   const estimate = withEst.length ? sum(withEst.map(r => r.line.estimate)) : null;
   const revisedLines = rows.filter(r => isNum(r.line.revised));
   const revised = revisedLines.length ? sum(rows.map(r => isNum(r.line.revised) ? r.line.revised : (isNum(r.line.estimate) ? r.line.estimate : 0))) : null;
+  const coLines = rows.filter(r => isNum(r.line.changeOrders));
+  const changeOrders = coLines.length ? sum(coLines.map(r => r.line.changeOrders)) : null;
+  const currentBudget = (revisedLines.length || coLines.length) ? sum(withEst.map(r => r.currentBudget)) : estimate;
   const committedLines = rows.filter(r => isNum(r.line.committed));
   const committed = committedLines.length ? sum(committedLines.map(r => r.line.committed)) : null;
-  const actualLines = rows.filter(r => isNum(r.line.actual));
-  const actual = actualLines.length ? sum(actualLines.map(r => r.line.actual)) : null;
+  const actualLines = rows.filter(r => isNum(lineSpent(r.line)));
+  const actual = actualLines.length ? sum(actualLines.map(r => lineSpent(r.line))) : null;
   const forecastLines = rows.filter(r => isNum(r.line.forecast));
   // Expected final cost only when every line with an estimate has a final or forecast cost
   const covered = withEst.filter(r => isNum(r.outturn));
@@ -154,7 +174,8 @@ function analyseProject(project) {
   const allFinal = fullCoverage && covered.every(r => r.basis === 'final');
   const variance = isNum(finalCost) && estimate ? finalCost - estimate : null;
   return {
-    rows, estimate, revised, committed, actual, finalCost, variance,
+    rows, estimate, revised, changeOrders, currentBudget, committed, actual, finalCost, variance,
+    varianceCurrent: isNum(finalCost) && currentBudget ? finalCost - currentBudget : null,
     variancePct: isNum(variance) && estimate ? variance / estimate : null,
     coverage: { lines: rows.length, withEstimate: withEst.length, covered: covered.length, revised: revisedLines.length, committed: committedLines.length, actual: actualLines.length, forecast: forecastLines.length },
     fullCoverage, allFinal,
@@ -217,6 +238,16 @@ function median(arr) {
 
 // ---------- benchmarking ----------
 const yearOf = p => isNum(p.meta.priceBasisYear) ? p.meta.priceBasisYear : (p.meta.startDate ? Number(String(p.meta.startDate).slice(0, 4)) || null : null);
+// Default inflation for old prices when the user has not set one. An assumption, shown on screen and editable;
+// replace it with a published construction cost index for your city when you have one. 0 switches it off.
+const DEFAULT_ESCALATION_PCT = 5;
+const escalationPctOf = p => isNum(p.meta.escalationPct) ? p.meta.escalationPct : DEFAULT_ESCALATION_PCT;
+const AREA_BASES = { bua: 'Built-up area (BUA)', super: 'Super built-up area', leasable: 'Leasable / carpet area' };
+// Years from the price-basis year to the middle of construction, so references estimate the final cost.
+function midpointYears(p) {
+  const a = p.assumptions || {};
+  return isNum(a.approvalMonths) && isNum(a.buildMonths) ? (a.approvalMonths + a.buildMonths / 2) / 12 : 0;
+}
 const cityOf = loc => { const t = normText(loc).replace('bangalore', 'bengaluru'); const parts = t.split(' ').filter(Boolean); return parts.includes('bengaluru') ? 'bengaluru' : parts[parts.length - 1] || ''; };
 
 function comparability(target, h) {
@@ -234,11 +265,17 @@ function comparability(target, h) {
   } else factors.push({ key: 'size', ok: false, text: 'Area not recorded, so costs cannot be compared per sq ft' });
   const ty = yearOf(target), hy = yearOf(h);
   const yearDiff = isNum(ty) && isNum(hy) ? ty - hy : null;
-  factors.push({ key: 'year', ok: isNum(yearDiff) && Math.abs(yearDiff) <= 1, text: isNum(yearDiff) ? (yearDiff === 0 ? `Same price basis (${hy})` : `Price basis ${hy}, ${Math.abs(yearDiff)} year${Math.abs(yearDiff) > 1 ? 's' : ''} ${yearDiff > 0 ? 'older' : 'newer'}`) : 'Price basis year not recorded' });
+  factors.push({ key: 'year', ok: isNum(yearDiff) && Math.abs(yearDiff) <= 3, text: isNum(yearDiff) ? (yearDiff === 0 ? `Same price basis (${hy})` : `Price basis ${hy}, ${Math.abs(yearDiff)} year${Math.abs(yearDiff) > 1 ? 's' : ''} ${yearDiff > 0 ? 'older' : 'newer'}${Math.abs(yearDiff) > 3 ? ': prices have moved a lot since, so check the inflation rate' : ''}`) : 'Price basis year not recorded, so inflation can’t be adjusted' });
+  const tb = target.meta.areaBasis, hb = h.meta.areaBasis;
+  const basisClash = !!(tb && hb && tb !== hb);
+  if (basisClash) factors.push({ key: 'areabasis', ok: false, text: `Area measured differently (${AREA_BASES[hb] || hb} vs ${AREA_BASES[tb] || tb}); per sq ft figures are not comparable` });
+  const tBase = target.meta.basements, hBase = h.meta.basements;
+  if (isNum(tBase) && isNum(hBase)) factors.push({ key: 'spec', ok: tBase === hBase, text: tBase === hBase ? `Same number of basements (${hBase})` : `${hBase} basement${hBase === 1 ? '' : 's'} vs ${tBase} planned: substructure costs differ` });
+  if (h.meta.status === 'active') factors.push({ key: 'active', ok: !!target.meta.useForecasts, text: 'Still being built: uses forecasts, not final costs' });
   const a = analyseProject(h);
   const cov = a.coverage.withEstimate ? a.coverage.covered / a.coverage.withEstimate : 0;
   factors.push({ key: 'data', ok: cov >= 0.5, text: `${a.coverage.covered} of ${a.coverage.withEstimate} categories have a final or forecast cost` });
-  const autoInclude = typeMatch && sizeOk && cov >= 0.5;
+  const autoInclude = typeMatch && sizeOk && cov >= 0.5 && isNum(yearDiff) && !basisClash && (h.meta.status === 'completed' || !!target.meta.useForecasts);
   return { factors, typeMatch, sizeOk, ratio, yearDiff, coverage: cov, autoInclude, analysis: a };
 }
 
@@ -256,7 +293,9 @@ function selectedBenchmarks(target, cands) {
 // Per-category reference for the target, from selected benchmarks, per sq ft of built-up area.
 // escalation: user-defined annual % (null = no adjustment).
 function categoryReferences(target, benches) {
-  const esc = isNum(target.meta.escalationPct) ? target.meta.escalationPct / 100 : null;
+  const escPct = escalationPctOf(target);
+  const esc = escPct ? escPct / 100 : null;
+  const mid = midpointYears(target);
   const area = target.meta.areaSqft;
   const out = {};
   for (const c of CATEGORIES) {
@@ -270,7 +309,7 @@ function categoryReferences(target, benches) {
       const usable = rows.every(r => isNum(r.outturn) && isNum(r.line.estimate));
       if (!usable) { pts.push({ project: h, partial: true }); continue; }
       const outV = sum(rows.map(r => r.outturn));
-      const factor = esc !== null && isNum(b.yearDiff) ? Math.pow(1 + esc, b.yearDiff) : 1;
+      const factor = esc !== null && isNum(b.yearDiff) ? Math.pow(1 + esc, b.yearDiff + mid) : 1;
       pts.push({
         project: h, estPsf: est * 1e7 / h.meta.areaSqft, outPsf: outV * 1e7 / h.meta.areaSqft,
         adjOutPsf: outV * 1e7 / h.meta.areaSqft * factor, factor, pct: est ? (outV - est) / est : null,
@@ -287,10 +326,21 @@ function categoryReferences(target, benches) {
       ref, refMin: ref !== null ? Math.min(...full.map(p => p.adjOutPsf)) * area / 1e7 : null,
       refMax: ref !== null ? Math.max(...full.map(p => p.adjOutPsf)) * area / 1e7 : null,
       reason: !c.bench ? 'Not benchmarked per sq ft (driven by location or financing)' : full.length < 2 ? `Only ${full.length} comparable project${full.length === 1 ? '' : 's'} with final or forecast cost; at least 2 needed` : (!isNum(area) || area <= 0) ? 'Enter the proposed project’s area to scale references' : '',
-      escalated: esc !== null,
+      escalated: esc !== null, escPct, midYears: mid,
     };
   }
   return out;
+}
+
+// Gaps in a proposed budget that cost teams usually catch.
+function budgetWarnings(p) {
+  const lines = p.costLines || [];
+  const has = k => lines.some(l => l.category === k && isNum(l.estimate) && l.estimate > 0);
+  const w = [];
+  if (!has('contingency')) w.push('No contingency in this budget. Most projects carry a few percent of construction for the unknown.');
+  if (!has('escalation') && !(p.assumptions && p.assumptions.constructionInflationPct > 0)) w.push('No allowance for price rises during construction: add an escalation line, or a construction inflation rate under More details → Rent, sale and financing.');
+  if (!p.meta.areaBasis) w.push('Area basis not set (BUA, super built-up or leasable). Set it in More details so per sq ft comparisons are like for like.');
+  return w;
 }
 
 // Roll a cost plan up into feasibility inputs (land, approvals, construction rate, soft costs).

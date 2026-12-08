@@ -17,7 +17,7 @@ Cost intelligence for commercial real estate developers. SiteSense helps develop
 
 ## Data storage
 
-Sign-in and storage use Supabase (js/cloud.js): people create an account with email and password, and their projects are saved to their account so they open on any device. A copy is cached in the browser (localStorage) so the app opens fast. Row level security limits every person to their own rows. The Supabase URL and publishable key in js/cloud.js are public by design. Spreadsheets are still parsed in the browser.
+Sign-in and storage use Supabase (js/cloud.js): people create an account with email and password (with password reset), and their projects are saved to their account so they open on any device. Anyone can try the fictional sample projects at #/demo without an account; nothing is saved for them. A copy is cached in the browser (localStorage) so the app opens fast; signing out clears it. Row level security limits every person to their own rows; the full schema, policies, the chat usage table and the delete-my-account function are in supabase/schema.sql. The Supabase URL and publishable key in js/cloud.js are public by design. Spreadsheets are parsed in the browser (SheetJS 0.20.3, pinned by integrity hash). The AI assistant is a Supabase Edge Function (supabase/functions/chat/index.ts) that checks the caller, applies per-person limits and sends Google Gemini only a summary of that person's projects. Security headers (CSP, frame blocking) are set in vercel.json.
 
 ## Files
 
@@ -29,7 +29,7 @@ Sign-in and storage use Supabase (js/cloud.js): people create an account with em
 - `js/import.js`: spreadsheet reading (SheetJS, loaded on demand from cdnjs), parsing and validation
 - `js/demo.js`: clearly labelled fictional demonstration data
 - `js/views/*.js`: landing, workspace, project, cost import and feasibility screens
-- `tests/index.html`: logic tests that run in the browser
+- `tests/index.html`: 68 logic tests that run in the browser (not deployed; run locally)
 - `pitch/`: earlier one-page pitch site
 
 ## Dependencies

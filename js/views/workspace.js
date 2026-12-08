@@ -20,8 +20,10 @@ function detailsFormHtml(m) {
       <div class="field span-2" data-fieldwrap="name"><label class="field-label" for="d-name">Project name</label><input id="d-name" type="text" data-d="name" value="${esc(m.name)}" autocomplete="off" aria-required="true" aria-describedby="dm-name" placeholder="e.g. Whitefield Tech Park Phase 2"><span class="field-msg" id="dm-name" data-dmsg="name"></span></div>
       <div class="field"><label class="field-label" for="d-type">Type of building</label><select id="d-type" data-d="developmentType"><option value="">Choose…</option>${types.map(t => opt(t, m.developmentType)).join('')}</select></div>
       <div class="field"><label class="field-label" for="d-loc">Location</label><input id="d-loc" type="text" data-d="location" value="${esc(m.location)}" placeholder="e.g. Whitefield, Bengaluru" autocomplete="off"></div>
-      <div class="field" data-fieldwrap="areaSqft"><label class="field-label" for="d-area">Built-up area</label><span class="input-wrap has-suffix"><input id="d-area" type="text" inputmode="decimal" data-d="areaSqft" value="${m.areaSqft ?? ''}" aria-describedby="dm-areaSqft" placeholder="e.g. 2,60,000"><span class="suffix" aria-hidden="true">sq ft</span></span><span class="field-hint">Lets you compare projects of different sizes</span><span class="field-msg" id="dm-areaSqft" data-dmsg="areaSqft"></span></div>
+      <div class="field" data-fieldwrap="areaSqft"><label class="field-label" for="d-area">Area</label><span class="input-wrap has-suffix"><input id="d-area" type="text" inputmode="decimal" data-d="areaSqft" value="${m.areaSqft ?? ''}" aria-describedby="dm-areaSqft" placeholder="e.g. 2,60,000"><span class="suffix" aria-hidden="true">sq ft</span></span><span class="field-hint">Lets you compare projects of different sizes</span><span class="field-msg" id="dm-areaSqft" data-dmsg="areaSqft"></span></div>
       <div class="field" data-fieldwrap="originalBudget"><label class="field-label" for="d-budget">Total budget <span class="opt">Optional</span></label><span class="input-wrap has-suffix"><input id="d-budget" type="text" inputmode="decimal" data-d="originalBudget" value="${m.originalBudget ?? ''}" aria-describedby="dm-originalBudget" placeholder="e.g. 165"><span class="suffix" aria-hidden="true">₹ Cr</span></span><span class="field-hint">The original approved budget</span><span class="field-msg" id="dm-originalBudget" data-dmsg="originalBudget"></span></div>
+      <div class="field"><label class="field-label" for="d-abasis">Area measured as</label><select id="d-abasis" data-d="areaBasis"><option value="">Choose…</option>${Object.entries(AREA_BASES).map(([k, l]) => `<option value="${k}" ${m.areaBasis === k ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="field-hint">Projects are only compared per sq ft on the same basis</span></div>
+      <div class="field" data-fieldwrap="basements"><label class="field-label" for="d-base">Basements</label><input id="d-base" type="text" inputmode="numeric" data-d="basements" value="${m.basements ?? ''}" placeholder="e.g. 2"><span class="field-hint">Used to match substructure costs</span><span class="field-msg" data-dmsg="basements"></span></div>
       <div class="field" data-fieldwrap="priceBasisYear"><label class="field-label" for="d-year">Prices as of year</label><input id="d-year" type="text" inputmode="numeric" data-d="priceBasisYear" value="${m.priceBasisYear ?? ''}" aria-describedby="dm-priceBasisYear" placeholder="e.g. 2024"><span class="field-hint">The year the budget’s rates come from</span><span class="field-msg" id="dm-priceBasisYear" data-dmsg="priceBasisYear"></span></div>
     </div></fieldset>
     <details class="more" ${moreOpen ? 'open' : ''}>
@@ -48,7 +50,7 @@ function readDetails(root, base) {
     const k = el.dataset.d;
     if (el.type === 'radio' && !el.checked) return;
     const v = el.value.trim();
-    if (['areaSqft', 'originalBudget', 'priceBasisYear'].includes(k)) {
+    if (['areaSqft', 'originalBudget', 'priceBasisYear', 'basements'].includes(k)) {
       if (v === '') { m[k] = null; return; }
       const n = Number(v.replace(/,/g, ''));
       if (!Number.isFinite(n)) { errors[k] = 'Enter a number'; m[k] = null; return; }
@@ -59,6 +61,7 @@ function readDetails(root, base) {
   if (isNum(m.areaSqft) && m.areaSqft <= 0) errors.areaSqft = 'Must be greater than zero';
   if (isNum(m.originalBudget) && m.originalBudget < 0) errors.originalBudget = 'Cannot be negative';
   if (isNum(m.priceBasisYear) && (m.priceBasisYear < 1990 || m.priceBasisYear > 2100 || !Number.isInteger(m.priceBasisYear))) errors.priceBasisYear = 'Enter a year such as 2024';
+  if (isNum(m.basements) && (m.basements < 0 || m.basements > 10 || !Number.isInteger(m.basements))) errors.basements = 'Enter a whole number from 0 to 10';
   if (m.startDate && m.completionDate && m.completionDate < m.startDate) errors.completionDate = 'Completion is before the start';
   return { meta: m, errors, ok: !Object.keys(errors).length };
 }
@@ -311,7 +314,7 @@ function renderSettings() {
       <div class="card-head"><h2 class="h3">Your details</h2><button class="btn btn-quiet btn-sm" data-action="sign-out">Sign out</button></div>
       <p class="small muted">Saved to your account. Your email is your sign-in name, so it can’t be changed here.</p>
       <form id="pf-form" class="pf-grid" novalidate>
-        ${PROFILE_FIELDS.map(f => `<div class="field ${f.type === 'textarea' ? 'span-2' : ''}" data-fieldwrap="${f.key}"><label class="field-label" for="pf-${f.key}">${f.label}</label>${f.type === 'textarea' ? `<textarea id="pf-${f.key}" name="${f.key}" rows="2" autocomplete="${f.auto}">${esc((Profile.get() || {})[f.key] || '')}</textarea>` : `<input id="pf-${f.key}" name="${f.key}" type="${f.type}" ${f.key === 'email' ? 'readonly' : ''} ${f.mode ? `inputmode="${f.mode}"` : ''} autocomplete="${f.auto}" value="${esc((Profile.get() || {})[f.key] || '')}">`}<span class="field-msg" data-pfmsg="${f.key}"></span></div>`).join('')}
+        ${PROFILE_FIELDS.map(f => `<div class="field ${f.type === 'textarea' ? 'span-2' : ''}" data-fieldwrap="${f.key}"><label class="field-label" for="pf-${f.key}">${f.label}${f.optional ? ' <span class="opt">Optional</span>' : ''}</label>${f.type === 'textarea' ? `<textarea id="pf-${f.key}" name="${f.key}" rows="2" autocomplete="${f.auto}">${esc((Profile.get() || {})[f.key] || '')}</textarea>` : `<input id="pf-${f.key}" name="${f.key}" type="${f.type}" ${f.key === 'email' ? 'readonly' : ''} ${f.mode ? `inputmode="${f.mode}"` : ''} autocomplete="${f.auto}" value="${esc((Profile.get() || {})[f.key] || '')}">`}<span class="field-msg" data-pfmsg="${f.key}"></span></div>`).join('')}
         <div class="form-actions span-2"><button class="btn btn-primary" type="submit">Save my details</button></div>
       </form>
     </section>
@@ -326,9 +329,12 @@ function renderSettings() {
         <h2 class="h3">Demonstration data</h2>
         <p>A set of fictional projects that shows how SiteSense works. Every demo project is labelled “Demo” and is not real project data.</p>
         <div class="btn-row">${Store.hasDemo() ? '<button class="btn btn-secondary btn-sm" data-action="remove-demo">Remove demonstration data</button>' : '<button class="btn btn-secondary btn-sm" data-action="load-demo">Try with sample data</button>'}</div>
-        <h2 class="h3">Delete all data</h2>
-        <p>Removes every project from your account.</p>
-        <div class="btn-row"><button class="btn btn-quiet btn-sm btn-danger-text" data-action="clear-all">Delete all data</button></div>
+        <h2 class="h3">Delete all projects</h2>
+        <p>Removes every project from your account. Your account stays open.</p>
+        <div class="btn-row"><button class="btn btn-quiet btn-sm btn-danger-text" data-action="clear-all">Delete all projects</button></div>
+        <h2 class="h3">Delete my account</h2>
+        <p>Permanently deletes your account, your details and every project. Export a backup first if you want one. <a class="link" href="#/privacy">Privacy notice</a></p>
+        <div class="btn-row"><button class="btn btn-quiet btn-sm btn-danger-text" data-action="delete-account">Delete my account</button></div>
       </section>
     </div>`;
   const form = $('#pf-form');

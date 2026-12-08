@@ -256,7 +256,7 @@ function renderCosts(p, body) {
     $('[data-cost="add"]', body).addEventListener('click', () => openLineEditor(p, null));
     return;
   }
-  const cols = { revised: ca.coverage.revised > 0, committed: ca.coverage.committed > 0 };
+  const cols = { revised: ca.coverage.revised > 0 || isNum(ca.changeOrders), committed: ca.coverage.committed > 0 };
   const maxV = Math.max(...ca.rows.map(r => Math.max(r.line.estimate || 0, r.outturn || 0, r.line.actual || 0)), 0.01);
   const chartRows = ca.rows.filter(r => isNum(r.line.estimate) || isNum(r.outturn));
   const counts = [
@@ -290,9 +290,9 @@ function renderCosts(p, body) {
     <section class="card pad">
       <div class="card-head"><h3 class="h3">All categories</h3><span class="tiny subtle">Amounts in ₹ Crore. Click a row to edit it or record why it went over.</span></div>
       <div class="table-wrap"><table class="table cost-table">
-        <thead><tr><th scope="col">Category</th><th scope="col" class="num">Original budget ${help('estimate')}</th>${cols.revised ? `<th scope="col" class="num">Revised ${help('revised')}</th>` : ''}${cols.committed ? `<th scope="col" class="num">Committed ${help('committed')}</th>` : ''}<th scope="col" class="num">Spent so far ${help('actual')}</th><th scope="col" class="num">Final cost ${help('final')}</th><th scope="col" class="num">Difference ${help('variance')}</th><th scope="col" data-x="🚦|Status|Red: it cost too much. Green: it was OK. Grey: not finished yet, so we wait.">Status</th><th scope="col">Why ${help('reasonStatus')}</th><th scope="col"><span class="sr">Edit</span></th></tr></thead>
+        <thead><tr><th scope="col">Category</th><th scope="col" class="num">Original budget ${help('estimate')}</th>${cols.revised ? `<th scope="col" class="num">Current budget ${help('revised')}</th>` : ''}${cols.committed ? `<th scope="col" class="num">Committed ${help('committed')}</th>` : ''}<th scope="col" class="num">Spent so far ${help('actual')}</th><th scope="col" class="num">Final cost ${help('final')}</th><th scope="col" class="num">Difference ${help('variance')}</th><th scope="col">Status</th><th scope="col">Why ${help('reasonStatus')}</th><th scope="col"><span class="sr">Edit</span></th></tr></thead>
         <tbody>${ca.rows.map(r => costRowHtml(r, cols)).join('')}</tbody>
-        <tfoot><tr class="total"><th scope="row">Total</th><td class="num">${isNum(ca.estimate) ? cr(ca.estimate) : '—'}</td>${cols.revised ? `<td class="num">${cr(ca.revised)}</td>` : ''}${cols.committed ? `<td class="num">${cr(ca.committed)}</td>` : ''}<td class="num">${isNum(ca.actual) ? cr(ca.actual) : '—'}</td><td class="num">${isNum(ca.finalCost) ? cr(ca.finalCost) : '<span class="tiny subtle">Not known yet</span>'}</td><td class="num ${isNum(ca.variance) ? (ca.variance > 0 ? 'neg' : 'pos') : ''}">${isNum(ca.variance) ? `${crSigned(ca.variance)}<span class="tiny block">${pctSigned(ca.variancePct)}</span>` : '—'}</td><td colspan="3"></td></tr></tfoot>
+        <tfoot><tr class="total"><th scope="row">Total</th><td class="num">${isNum(ca.estimate) ? cr(ca.estimate) : '—'}</td>${cols.revised ? `<td class="num">${cr(ca.currentBudget)}${isNum(ca.varianceCurrent) ? `<span class="tiny block ${ca.varianceCurrent > 0 ? 'neg' : 'pos'}">${crSigned(ca.varianceCurrent)} vs current</span>` : ''}</td>` : ''}${cols.committed ? `<td class="num">${cr(ca.committed)}</td>` : ''}<td class="num">${isNum(ca.actual) ? cr(ca.actual) : '—'}</td><td class="num">${isNum(ca.finalCost) ? cr(ca.finalCost) : '<span class="tiny subtle">Not known yet</span>'}</td><td class="num ${isNum(ca.variance) ? (ca.variance > 0 ? 'neg' : 'pos') : ''}">${isNum(ca.variance) ? `${crSigned(ca.variance)}<span class="tiny block">${pctSigned(ca.variancePct)}</span>` : '—'}</td><td colspan="3"></td></tr></tfoot>
       </table></div>
     </section>`;
   $$('[data-cost="add"]', body).forEach(b => b.addEventListener('click', () => openLineEditor(p, null)));
@@ -309,10 +309,10 @@ function costRowHtml(r, cols = { revised: true, committed: true }) {
   return `<tr class="row-link" data-row-line="${l.id}">
     <th scope="row"><span class="cat-name">${esc(catLabel(l.category))}</span>${l.sourceName && normText(l.sourceName) !== normText(catLabel(l.category)) ? `<span class="tiny subtle block">“${esc(l.sourceName)}”</span>` : ''}${l.period ? `<span class="tiny subtle block">${esc(l.period)}</span>` : ''}${l.flags && l.flags.length ? `<span class="tiny flag-note block" title="${esc(l.flags.join('\n'))}">${plural(l.flags.length, 'import note')}</span>` : ''}</th>
     <td class="num">${isNum(l.estimate) ? cr(l.estimate) : '<span class="missing">Missing</span>'}</td>
-    ${cols.revised ? `<td class="num">${isNum(l.revised) ? cr(l.revised) : '<span class="subtle">—</span>'}</td>` : ''}
+    ${cols.revised ? `<td class="num">${isNum(r.currentBudget) ? cr(r.currentBudget) : '<span class="subtle">—</span>'}${isNum(l.changeOrders) ? `<span class="tiny subtle block">incl. ${cr(l.changeOrders)} change orders</span>` : ''}${isNum(r.pctCurrent) && (isNum(l.revised) || isNum(l.changeOrders)) ? `<span class="tiny block ${r.varianceCurrent > 0 ? 'neg' : 'pos'}">${pctSigned(r.pctCurrent)} vs current</span>` : ''}</td>` : ''}
     ${cols.committed ? `<td class="num">${isNum(l.committed) ? cr(l.committed) : '<span class="subtle">—</span>'}</td>` : ''}
-    <td class="num">${isNum(l.actual) ? cr(l.actual) : '<span class="subtle">—</span>'}</td>
-    <td class="num">${isNum(r.outturn) ? `${cr(r.outturn)}${r.basis === 'forecast' ? '<span class="tiny subtle block">forecast</span>' : ''}` : '<span class="subtle">—</span>'}</td>
+    <td class="num">${isNum(lineSpent(l)) ? cr(lineSpent(l)) : '<span class="subtle">—</span>'}${isNum(l.retention) ? `<span class="tiny subtle block">incl. ${cr(l.retention)} retention</span>` : ''}</td>
+    <td class="num">${isNum(r.outturn) ? `${r.basis === 'committed' ? '<span class="tiny block">at least</span>' : ''}${cr(r.outturn)}${r.basis === 'forecast' ? '<span class="tiny subtle block">forecast</span>' : r.basis === 'committed' ? '<span class="tiny subtle block">already ordered</span>' : ''}` : '<span class="subtle">—</span>'}</td>
     <td class="num ${tone}">${r.status === 'within' && Math.abs(r.variance) < 0.05 ? '<span class="pos">On budget</span>' : `${r.status === 'overspent' ? `<span class="tiny block">at least</span>${crSigned(r.variance)}` : r.status === 'over' || r.status === 'within' ? crSigned(r.variance) : '—'}${isNum(r.pct) ? `<span class="tiny block">${r.status === 'overspent' ? '≥ ' : ''}${pctSigned(r.pct)}</span>` : ''}`}</td>
     <td><span class="chip-static ${st.cls}">${r.status === 'insufficient' ? 'Not finished' : r.status === 'review' ? 'No budget' : st.label}</span></td>
     <td>${rs && rs.cause ? `<span class="reason"><b>${esc(CAUSE[rs.cause].label)}</b><span class="tiny ${rs.status === 'confirmed' ? 'pos' : 'subtle'} block">${REASON_STATUS[rs.status || 'unknown']}</span></span>` : needsReason ? '<span class="tiny missing">Not recorded</span>' : '<span class="subtle">—</span>'}</td>
@@ -323,7 +323,7 @@ function costRowHtml(r, cols = { revised: true, committed: true }) {
 // Cost line editor (modal dialog)
 function openLineEditor(p, lineId) {
   const existing = lineId ? p.costLines.find(l => l.id === lineId) : null;
-  const l = existing ? JSON.parse(JSON.stringify(existing)) : { category: '', sourceName: '', estimate: null, revised: null, committed: null, actual: null, forecast: null, period: '', complete: null, reason: null, flags: [] };
+  const l = existing ? JSON.parse(JSON.stringify(existing)) : { category: '', sourceName: '', estimate: null, revised: null, changeOrders: null, committed: null, actual: null, retention: null, forecast: null, period: '', complete: null, reason: null, flags: [] };
   const rs = l.reason || { cause: '', status: 'unknown', explanation: '', evidence: '', action: '' };
   const money = (k, label, hint = '') => `<div class="field" data-lwrap="${k}"><label class="field-label" for="le-${k}">${label}</label><span class="input-wrap has-suffix"><input id="le-${k}" type="text" inputmode="decimal" data-l="${k}" value="${isNum(l[k]) ? l[k] : ''}"><span class="suffix" aria-hidden="true">₹ Cr</span></span>${hint ? `<span class="field-hint">${hint}</span>` : ''}<span class="field-msg" data-lmsg="${k}"></span></div>`;
   const wentOver = existing ? ['over', 'overspent'].includes(analyseLine(existing, p).status) : false;
@@ -338,13 +338,15 @@ function openLineEditor(p, lineId) {
         ${money('estimate', 'Original budget', 'What you planned to spend')}
         ${money('actual', 'Spent so far', 'Money paid out to date')}
         <div class="field"><label class="field-label" for="le-complete">Is this work finished?</label><select id="le-complete" data-l="complete"><option value="" ${l.complete === null ? 'selected' : ''}>Same as the project (${p.meta.status === 'completed' ? 'finished' : 'not finished'})</option><option value="yes" ${l.complete === true ? 'selected' : ''}>Yes, “spent so far” is the final cost</option><option value="no" ${l.complete === false ? 'selected' : ''}>No, still in progress</option></select></div>
-        ${money('forecast', 'Expected final cost', 'Only needed if the work isn’t finished')}
+        ${money('forecast', 'Expected final cost', 'Only needed if the work isn’t finished. Never lower than what is already committed')}
       </div>
-      <details class="more" ${isNum(l.revised) || isNum(l.committed) || l.period || (l.sourceName && normText(l.sourceName) !== normText(catLabel(l.category))) ? 'open' : ''}>
+      <details class="more" ${isNum(l.revised) || isNum(l.changeOrders) || isNum(l.retention) || isNum(l.committed) || l.period || (l.sourceName && normText(l.sourceName) !== normText(catLabel(l.category))) ? 'open' : ''}>
         <summary>More details <span class="opt">Optional</span></summary>
         <div class="fgrid">
-          ${money('revised', 'Revised budget', 'An approved change to the budget')}
-          ${money('committed', 'Committed', 'Orders placed, paid or not')}
+          ${money('changeOrders', 'Approved change orders', 'Total value of approved variations; added to the original budget')}
+          ${money('revised', 'Revised budget', 'Use instead of change orders if you re-baselined the whole line')}
+          ${money('committed', 'Committed', 'Orders and contracts signed, paid or not')}
+          ${money('retention', 'Retention held', 'Withheld from contractors; counted as spent')}
           <div class="field"><label class="field-label" for="le-period">Period</label><input id="le-period" type="text" data-l="period" value="${esc(l.period)}" placeholder="e.g. 2024-03 or Q2 FY25"></div>
           <div class="field"><label class="field-label" for="le-src">Name in your records</label><input id="le-src" type="text" data-l="sourceName" value="${esc(l.sourceName)}"></div>
         </div>
@@ -381,11 +383,11 @@ function openLineEditor(p, lineId) {
     const out = { ...l };
     $$('[data-l]', dlg).forEach(el => {
       const k = el.dataset.l, v = el.value.trim();
-      if (['estimate', 'revised', 'committed', 'actual', 'forecast'].includes(k)) {
+      if (['estimate', 'revised', 'changeOrders', 'committed', 'actual', 'retention', 'forecast'].includes(k)) {
         if (v === '') { out[k] = null; return; }
         const n = Number(v.replace(/,/g, ''));
         if (!Number.isFinite(n)) { errs[k] = 'Enter a number in ₹ Crore'; return; }
-        if (n < 0) { errs[k] = 'Cannot be negative'; return; }
+        if (n < 0 && k !== 'changeOrders') { errs[k] = 'Cannot be negative'; return; }
         out[k] = n;
       } else if (k === 'complete') out.complete = v === 'yes' ? true : v === 'no' ? false : null;
       else out[k] = v;
@@ -417,7 +419,12 @@ function renderBenchmark(p, body) {
   const refs = categoryReferences(p, sel);
   const area = p.meta.areaSqft;
   const escSet = isNum(p.meta.escalationPct);
+  const escNow = escalationPctOf(p);
+  const midY = midpointYears(p);
   const yearsDiffer = sel.some(b => isNum(b.yearDiff) && b.yearDiff !== 0);
+  const noYear = sel.filter(b => !isNum(b.yearDiff));
+  const warns = p.meta.status === 'proposed' ? budgetWarnings(p) : [];
+  const hasActive = cands.some(c => c.project.meta.status === 'active');
   if (!p.meta.benchmarkReviewed) { p.meta.benchmarkReviewed = true; Store.touch(p); }
   Guide.set('benchmark');
   const lineByCat = {};
@@ -428,6 +435,7 @@ function renderBenchmark(p, body) {
 
   body.innerHTML = `
     ${p.meta.status !== 'proposed' ? '<div class="banner banner-info">This check is meant for projects you are still planning. This one isn’t marked as proposed, so it is compared with the others as if it were.</div>' : ''}
+    ${warns.length ? `<div class="review-box"><b>Gaps in this budget</b><ul>${warns.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
     ${!isNum(area) ? `<div class="banner banner-warn">Add this project’s built-up area in <a class="link" href="#/p/${p.id}/details">Details</a> so past projects of different sizes can be compared.</div>` : ''}
     <section class="card pad">
       <div class="card-head"><h3 class="h3">Step 1. Which past projects are similar? ${help('benchmark')}</h3><span class="tiny subtle">${sel.length} of ${cands.length} selected</span></div>
@@ -438,9 +446,11 @@ function renderBenchmark(p, body) {
             <label class="bench-check"><input type="checkbox" data-bench="${c.project.id}" ${sel.includes(c) ? 'checked' : ''}><span><b>${esc(c.project.meta.name)}</b> ${statusBadge(c.project.meta.status)}</span></label>
             <ul class="factors">${c.factors.map(f => `<li class="${f.ok ? 'ok' : 'warn'}"><span class="sr">${f.ok ? 'Comparable:' : 'Check:'}</span>${esc(f.text)}</li>`).join('')}</ul>
           </li>`).join('')}</ul>
+        ${hasActive ? `<label class="check-row mt"><input type="checkbox" id="use-fc" ${p.meta.useForecasts ? 'checked' : ''}> Include projects still being built (their forecasts, not final costs)</label>` : ''}
         <div class="esc-row">
-          <div class="field inline"><label class="field-label" for="esc">Adjust old prices for inflation ${help('escalation')}</label><span class="input-wrap has-suffix sm"><input id="esc" type="text" inputmode="decimal" value="${escSet ? p.meta.escalationPct : ''}" placeholder="None"><span class="suffix" aria-hidden="true">% a year</span></span></div>
-          <p class="tiny subtle">${escSet ? `User-defined: older projects' costs are scaled up by ${p.meta.escalationPct}% a year to this project's price basis. This is your assumption, not a measured index.` : yearsDiffer ? 'Included projects have different price-basis years and are <b>not adjusted for inflation</b>. Enter an annual escalation assumption to adjust them, or compare with care.' : 'No adjustment applied.'}</p>
+          <div class="field inline"><label class="field-label" for="esc">Adjust old prices for inflation ${help('escalation')}</label><span class="input-wrap has-suffix sm"><input id="esc" type="text" inputmode="decimal" value="${escNow}"><span class="suffix" aria-hidden="true">% a year</span></span></div>
+          <p class="tiny subtle">${escNow ? `Older projects' final costs are raised ${escNow}% a year from their price year to the middle of this project's construction${midY ? ` (about ${midY.toFixed(1)} years after its price year)` : ''}, so “typical” estimates what this project will cost by then. ${escSet ? 'Your rate.' : `${DEFAULT_ESCALATION_PCT}% is a starting assumption, not a measured index: replace it with a construction cost index for your city.`} Enter 0 to switch it off.` : '<b>Inflation adjustment is off.</b> Older projects are compared at their original prices, which usually makes your budget look higher than it really is.'}</p>
+          ${noYear.length ? `<p class="tiny neg">${noYear.length} selected project${noYear.length > 1 ? 's have' : ' has'} no price year, so ${noYear.length > 1 ? 'they' : 'it'} can’t be adjusted. Add the year in More details.</p>` : ''}
         </div>` : `<p class="small muted">There are no completed or in-progress projects with cost data to compare against. Import historical projects with their original estimates and final costs from <a class="link" href="#/import">Data imports</a>.</p>`}
     </section>
 
@@ -453,7 +463,7 @@ function renderBenchmark(p, body) {
         <tbody>${cats.map(c => estimateRowHtml(p, c, refs[c.key], lineByCat[c.key] || [], area)).join('')}</tbody>
         <tfoot>${estimateTotalHtml(p, cats, refs, lineByCat, area)}</tfoot>
       </table></div>
-      <p class="tiny subtle">“Typical” is the middle value of what the selected projects actually spent per sq ft, scaled to this project’s size${escSet ? `, with prices raised ${p.meta.escalationPct}% a year (your assumption)` : ', without adjusting for inflation'}. It is a guide, not a prediction, and it only replaces your figure if you click “Use typical”. Land and finance aren’t compared per sq ft.</p>
+      <p class="tiny subtle">“Typical” is the middle value of what the selected projects actually spent per sq ft, scaled to this project’s size${escNow ? `, with prices raised ${escNow}% a year to the middle of construction` : ', without adjusting for inflation'}. It is a guide, not a prediction, and it only replaces your figure if you click “Use typical”. Land and finance aren’t compared per sq ft.</p>
       <div class="btn-row mt"><button class="btn btn-secondary btn-sm" data-est="add">Add a category</button></div>
     </section>`;
 
@@ -465,9 +475,11 @@ function renderBenchmark(p, body) {
   if (escIn) escIn.addEventListener('change', () => {
     const v = escIn.value.trim();
     if (v === '') p.meta.escalationPct = null;
-    else { const n = Number(v); if (!Number.isFinite(n) || n < -20 || n > 30) { toast('Enter an annual escalation between −20% and 30%, or leave it blank.', 'err'); escIn.value = escSet ? p.meta.escalationPct : ''; return; } p.meta.escalationPct = n; }
+    else { const n = Number(v); if (!Number.isFinite(n) || n < -20 || n > 30) { toast('Enter an annual rate between −20% and 30% (0 switches it off).', 'err'); escIn.value = escNow; return; } p.meta.escalationPct = n; }
     Store.touch(p); renderProject(p, 'benchmark');
   });
+  const fc = $('#use-fc', body);
+  if (fc) fc.addEventListener('change', () => { p.meta.useForecasts = fc.checked; p.meta.benchmarkIds = null; Store.touch(p); renderProject(p, 'benchmark'); });
   body.addEventListener('change', e => {
     const t = e.target;
     if (t.dataset.estInput) {
@@ -484,7 +496,7 @@ function renderBenchmark(p, body) {
   $$('[data-use-ref]', body).forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.useRef, rf = refs[k];
     const names = rf.pts.filter(x => !x.partial).map(x => x.project.meta.name.replace(/^Demo · /, '')).join(', ');
-    setCategoryEstimate(p, k, Math.round(rf.ref * 100) / 100, `Median final/forecast ₹/sq ft of ${rf.n} projects (${names}) × ${inr(area)} sq ft${rf.escalated ? `, escalated at ${p.meta.escalationPct}%/yr (user assumption)` : ', not inflation-adjusted'}`);
+    setCategoryEstimate(p, k, Math.round(rf.ref * 100) / 100, `Median final/forecast ₹/sq ft of ${rf.n} projects (${names}) × ${inr(area)} sq ft${rf.escalated ? `, escalated at ${rf.escPct}%/yr to mid-construction` : ', not inflation-adjusted'}`);
     Store.touch(p); toast(`${catLabel(k)} set to the typical cost`); renderProject(p, 'benchmark');
   }));
   const add = $('[data-est="add"]', body);
@@ -544,7 +556,10 @@ function renderProfitability(p, body) {
   const sens = [-5, 0, 5, 10, 15, 20].map(c => ({ c, r: runModel(a, { cons: c, commit: 'pre' }) }));
   const maxP = Math.max(...sens.map(s => Math.abs(s.r.profit)), 0.01);
   const areaMismatch = isNum(p.meta.areaSqft) && isNum(a.buaSqft) && Math.abs(p.meta.areaSqft - a.buaSqft) > 1;
+  const missing = notIncluded(a);
+  const grid = { caps: [-1, 0, 1, 2], rents: [-10, 0, 10] };
   body.innerHTML = `
+    ${missing.length ? `<div class="banner banner-info"><b>Not included in these numbers yet:</b> ${esc(missing.join(', '))}. Each one usually lowers the return. Add them under <a class="link" href="#/p/${p.id}/details">More details → Rent, sale and financing</a>.</div>` : ''}
     ${areaMismatch ? `<div class="banner banner-warn"><b>Two different areas are recorded.</b> Project details: ${inr(p.meta.areaSqft)} sq ft; feasibility built-up area: ${inr(a.buaSqft)} sq ft. Profitability uses the feasibility figure and benchmarks use the project details. <a class="link" href="#/p/${p.id}/details">Review in Details</a></div>` : ''}
     ${diffs.length ? `<div class="banner banner-warn"><b>The feasibility costs differ from the cost plan.</b> ${diffs.map(([l, x, y]) => `${l}: cost plan ${cr(x)}, feasibility ${cr(y)}`).join(' · ')}. ${plan.excluded ? `Finance lines (${cr(plan.excluded)}) are excluded because the model calculates interest itself.` : ''}
       <div class="btn-row mt"><button class="btn btn-secondary btn-sm" data-sync="plan">Use cost plan in feasibility</button></div></div>` : ''}
@@ -554,6 +569,8 @@ function renderProfitability(p, body) {
         <dl class="pv-list pv-lg">
           <div><dt>Development cost excluding finance</dt><dd>${cr(r.total)}</dd></div>
           <div><dt>Finance cost (interest)</dt><dd>${cr(r.interest)}</dd></div>
+          ${r.fees ? `<div><dt>Loan fees</dt><dd>${cr(r.fees)}</dd></div>` : ''}
+          ${r.lines.leasing ? `<div><dt>Leasing brokerage (in development cost)</dt><dd>${cr(r.lines.leasing)}</dd></div>` : ''}
           <div class="em"><dt>Total project cost</dt><dd>${cr(r.devCost)}</dd></div>
           <div><dt>Net sale proceeds</dt><dd>${cr(r.netSale)}</dd></div>
           <div><dt>Rent during lease-up</dt><dd>${cr(r.leaseRent)}</dd></div>
@@ -567,9 +584,13 @@ function renderProfitability(p, body) {
           <div><dt>Profit margin ${help('margin')}</dt><dd>${pct(r.margin)}</dd><span class="tiny subtle">Profit ÷ revenue</span></div>
           <div><dt>Return on cost ${help('roi')}</dt><dd>${pct(r.roi)}</dd><span class="tiny subtle">Profit ÷ total project cost</span></div>
           <div><dt>Return on your money</dt><dd>${pct(r.roe)}</dd><span class="tiny subtle">Profit ÷ your own money put in (${cr(r.equityIn)})</span></div>
-          <div><dt>Return (IRR) ${help('irr')}</dt><dd>${pct(r.irr)}</dd><span class="tiny subtle">Per year; your target is ${pct(a.hurdle)}</span></div>
+          <div><dt>Return (IRR) ${help('irr')}</dt><dd>${pct(r.irr)}</dd><span class="tiny subtle">Per year on your money; your target is ${pct(a.hurdle)}</span></div>
+          <div><dt>Project return without the loan</dt><dd>${pct(r.irrUnlevered)}</dd><span class="tiny subtle">Unlevered IRR: the project itself, before borrowing</span></div>
+          <div><dt>Loan-to-cost at peak</dt><dd>${pct(r.ltc)}</dd><span class="tiny subtle">Includes interest and fees added to the loan</span></div>
         </dl>
-        <p class="tiny subtle mt">Revenue is the asset's value at exit (stabilised rent × occupancy ÷ ${pct(a.exitCap)} cap rate) less ${pct(a.saleCost)} sale costs, plus rent received during the ${a.leaseUpMonths}-month lease-up. Profit margin and ROI are different measures: margin is relative to revenue, return on cost to the money spent.</p>
+        ${(() => { const d = decisionFor(a, r); return `<div class="decision decision-${d.key} mt"><span class="decision-label">${d.label}</span><span class="decision-note">${esc(d.note)}. Target return ${pct(a.hurdle)}, minimum profit on cost ${pct(a.minProfitOnCost)}.</span></div>`; })()}
+        <div class="btn-row mt"><button class="btn btn-secondary btn-sm" data-cf="export">Download monthly cash flow (CSV)</button></div>
+        <p class="tiny subtle mt">Revenue is the asset's value at exit (stabilised rent × occupancy ÷ ${pct(a.exitCap)} cap rate) less ${pct(a.saleCost)} sale costs, plus rent received during the ${a.leaseUpMonths}-month lease-up. Profit margin and ROI are different measures: margin is relative to revenue, return on cost to the money spent. Interest is charged monthly at the annual rate ÷ 12. Your money goes in first, then the loan.</p>
       </section>
     </div>
     <section class="card pad">
@@ -579,7 +600,21 @@ function renderProfitability(p, body) {
         <tbody>${sens.map(s => `<tr class="${s.c === 0 ? 'is-base' : ''}"><th scope="row">${s.c === 0 ? 'Base' : pctSigned(s.c / 100, 0)}</th><td class="num">${cr(s.r.devCost)}</td><td class="num ${s.r.profit < 0 ? 'neg' : ''}">${cr(s.r.profit)}</td><td class="spark-cell"><div class="spark"><div class="${s.r.profit < 0 ? 'neg-bar' : ''}" style="width:${Math.abs(s.r.profit) / maxP * 100}%"></div></div></td><td class="num">${pct(s.r.margin)}</td><td class="num">${pct(s.r.roi)}</td><td class="num ${s.r.irr < a.hurdle ? 'neg' : ''}">${pct(s.r.irr)}</td></tr>`).join('')}</tbody>
       </table></div>
       <p class="tiny subtle">Each row changes only the construction cost. It shows how sensitive the profit is, not what will happen.</p>
+    </section>
+    <section class="card pad">
+      <div class="card-head"><h3 class="h3">What if the exit value changes?</h3><span class="tiny subtle">Return (IRR) by exit cap rate and rent</span></div>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th scope="col">Exit cap rate</th>${grid.rents.map(x => `<th scope="col" class="num">Rent ${x ? pctSigned(x / 100, 0) : 'as planned'}</th>`).join('')}</tr></thead>
+        <tbody>${grid.caps.map(c => `<tr class="${c === 0 ? 'is-base' : ''}"><th scope="row">${pct(a.exitCap + c / 100)}${c === 0 ? ' (plan)' : ''}</th>${grid.rents.map(x => { const g = runModel(a, { rentChg: x, capChg: c, commit: 'pre' }); return `<td class="num ${g.irr < a.hurdle ? 'neg' : ''}">${pct(g.irr)}</td>`; }).join('')}</tr>`).join('')}</tbody>
+      </table></div>
+      <p class="tiny subtle">A higher cap rate means buyers pay less for the same rent. Red is below your ${pct(a.hurdle)} target.</p>
     </section>`;
+  const cfb = $('[data-cf="export"]', body);
+  if (cfb) cfb.addEventListener('click', () => {
+    const rows = [['Month', 'Development cost', 'Your money in', 'Loan drawn', 'Loan fee', 'Interest added', 'Rent received', 'Sale proceeds', 'Loan repaid', 'Loan balance', 'Net cash to you'], ...r.ledger.map(x => [x.month, x.cost, x.equity, x.loanDraw, x.fee, x.interest, x.income, x.sale, x.repay, x.debt, x.equityFlow].map(v => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 10000) / 10000 : v))];
+    rows.unshift([`${p.meta.name}: monthly cash flow, ₹ Crore${p.demo ? ' (sample data)' : ''}`]);
+    download(`${slug(p.meta.name)}-cash-flow.csv`, rows.map(rw => rw.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n'), 'text/csv');
+  });
   const sync = $('[data-sync="plan"]', body);
   if (sync) sync.addEventListener('click', async () => {
     if (!isNum(a.buaSqft) || a.buaSqft <= 0) { toast('Enter the built-up area in the feasibility inputs first.', 'err'); return; }
@@ -647,6 +682,7 @@ function scenarioSummary(s) {
   if (s.delay) parts.push(`${s.delay}-month delay`);
   if (s.rentChg) parts.push(`rent ${pctSigned(s.rentChg / 100, 0)}`);
   if (s.rateChg) parts.push(`interest ${s.rateChg > 0 ? '+' : ''}${s.rateChg} pts`);
+  if (s.capChg) parts.push(`exit cap ${s.capChg > 0 ? '+' : ''}${s.capChg} pts`);
   return parts.join(', ') || 'No changes';
 }
 
@@ -674,9 +710,9 @@ function renderComparison(p) {
       ${row('Return on cost', c => d(c, r => r.roi, pct))}
       ${row(`Return (IRR) ${help('irr')}`, c => d(c, r => r.irr, pct))}
       ${row('Completion', c => `Month ${c.r.completion}`)}
-      ${row(`Suggested decision ${help('decision')}`, c => { const dd = decision(c.r.irr, a.hurdle); return `<span class="flag flag-${dd.key}">${dd.label}</span>`; })}
+      ${row(`Suggested decision ${help('decision')}`, c => { const dd = decisionFor(a, c.r); return `<span class="flag flag-${dd.key}">${dd.label}</span>`; })}
     </tbody></table>
-    <p class="tiny subtle">Return on cost = profit ÷ total project cost. Profit margin = profit ÷ revenue. The suggested decision compares the return (IRR) with your target; it isn’t a recommendation.</p>`;
+    <p class="tiny subtle">Return on cost = profit ÷ total project cost. Profit margin = profit ÷ revenue. The suggested decision compares the return (IRR) with your target and checks profit on cost; it isn’t a recommendation.</p>`;
 }
 
 // ---------- details ----------
@@ -727,16 +763,17 @@ const LAB_SLIDERS = [
   ['delay', '⏱️', 'Delay', 0, 24, 'months'],
   ['rentChg', '🏷️', 'Rent', -30, 30, '%'],
   ['rateChg', '🏦', 'Loan interest', -3, 5, 'pts'],
+  ['capChg', '📉', 'Exit cap rate', -2, 4, 'pts'],
 ];
 const labState = {};   // per project, kept while you move around the page
 // red when the change hurts profit, green when it helps
 const labTone = (k, v) => !v ? '' : (k === 'rentChg' ? v < 0 : v > 0) ? 'neg' : 'pos';
-const labZero = () => ({ steel: 0, cement: 0, labour: 0, delay: 0, rentChg: 0, rateChg: 0 });
+const labZero = () => ({ steel: 0, cement: 0, labour: 0, delay: 0, rentChg: 0, rateChg: 0, capChg: 0 });
 
 function renderPriceLab(p, el) {
   const a = p.assumptions;
   const s = labState[p.id] = labState[p.id] || labZero();
-  const fmtVal = (k, v) => k === 'delay' ? `${v} month${v === 1 ? '' : 's'}` : k === 'rateChg' ? `${v > 0 ? '+' : ''}${v} pts` : `${v > 0 ? '+' : ''}${v}%`;
+  const fmtVal = (k, v) => k === 'delay' ? `${v} month${v === 1 ? '' : 's'}` : (k === 'rateChg' || k === 'capChg') ? `${v > 0 ? '+' : ''}${v} pts` : `${v > 0 ? '+' : ''}${v}%`;
   el.innerHTML = `
     <section class="card pad lab">
       <div class="card-head"><h3 class="h3">🎚️ Drag to test price changes</h3><div class="btn-row"><button class="btn btn-quiet btn-sm" data-lab="reset">Reset</button><button class="btn btn-secondary btn-sm" data-lab="save">Save as a what-if</button></div></div>
@@ -745,7 +782,7 @@ function renderPriceLab(p, el) {
         <div class="lab-sliders">${LAB_SLIDERS.map(([k, icon, label, min, max]) => `
           <div class="lab-slider">
             <div class="lab-label"><label for="lab-${k}"><span aria-hidden="true">${icon}</span> ${label}</label><b data-lab-val="${k}" class="${labTone(k, s[k])}">${fmtVal(k, s[k])}</b></div>
-            <input type="range" id="lab-${k}" min="${min}" max="${max}" step="${k === 'rateChg' ? 0.5 : 1}" value="${s[k]}" data-lab-k="${k}">
+            <input type="range" id="lab-${k}" min="${min}" max="${max}" step="${k === 'rateChg' || k === 'capChg' ? 0.25 : 1}" value="${s[k]}" data-lab-k="${k}">
             <div class="lab-scale tiny subtle"><span>${fmtVal(k, min)}</span><span>${fmtVal(k, max)}</span></div>
           </div>`).join('')}
         </div>
@@ -758,7 +795,7 @@ function renderPriceLab(p, el) {
     const base = baseline(a);
     const r = runModel(a, { ...s, commit: 'pre' });
     const d = r.irr - base.irr;
-    const dec = decision(r.irr, a.hurdle);
+    const dec = decisionFor(a, r);
     const changed = Object.values(s).some(v => v);
     const max = Math.max(0.25, base.irr * 1.25, r.irr * 1.25, a.hurdle * 1.3);
     const w = v => `${Math.max(0, Math.min(1, (v || 0) / max)) * 100}%`;
@@ -776,7 +813,7 @@ function renderPriceLab(p, el) {
         <div><dt>Total cost</dt><dd>${cr(r.devCost)} <span class="tiny ${r.devCost > base.devCost + 0.05 ? 'neg' : r.devCost < base.devCost - 0.05 ? 'pos' : 'subtle'}">${Math.abs(r.devCost - base.devCost) < 0.05 ? '' : crSigned(r.devCost - base.devCost)}</span></dd></div>
         <div><dt>Finishes in</dt><dd>Month ${r.completion}${r.completion !== base.completion ? ` <span class="tiny neg">(+${r.completion - base.completion})</span>` : ''}</dd></div>
       </dl>
-      <div class="decision decision-${dec.key}"><span class="decision-label">${dec.label}</span><span class="decision-note">${changed ? `${dec.note} of ${pct(a.hurdle)}` : 'Move a slider to test a change'}</span></div>`;
+      <div class="decision decision-${dec.key}"><span class="decision-label">${dec.label}</span><span class="decision-note">${changed ? `${esc(dec.note)} (target ${pct(a.hurdle)})` : 'Move a slider to test a change'}</span></div>`;
   };
   el.addEventListener('input', e => {
     const k = e.target.dataset.labK;

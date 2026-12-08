@@ -15,25 +15,25 @@ const plural = (n, word, pl) => `${n} ${n === 1 ? word : (pl || word + 's')}`;
 
 // ---------- plain-language help ----------
 const GLOSSARY = {
-  estimate: ['Original budget', 'The money you planned to spend.'],
-  revised: ['Revised budget', 'A new plan, if you changed the budget later.'],
-  committed: ['Committed', 'Money you have promised to pay, like signed orders, even if not paid yet.'],
-  actual: ['Spent so far', 'The money you have already paid. If the work is not finished, more may come.'],
-  forecast: ['Expected final cost', 'Your best guess of the total, for work that is not finished yet.'],
-  final: ['Final cost', 'What it cost in the end. If the work is not finished, this is your best guess, and it says so.'],
-  variance: ['Difference', 'How much more it cost than planned. A minus sign means it cost less. Red means too much.'],
-  irr: ['Return (IRR)', 'How fast your money grows each year. Bigger is better.'],
-  hurdle: ['Target', 'The smallest growth you are happy with.'],
-  margin: ['Profit margin', 'Out of every ₹100 that comes in, how much is profit.'],
-  roi: ['Return on cost', 'Out of every ₹100 you spend, how much comes back as profit.'],
-  revenue: ['Money coming in', 'What you get from renting and selling the building.'],
-  benchmark: ['Similar buildings', 'Old buildings that are like this one: same kind and about the same size.'],
-  reference: ['Usually costs', 'What similar buildings usually spent on this part. Needs at least two of them.'],
-  escalation: ['Price increase', 'Optional. Prices go up over the years. This makes old prices a bit higher to match today.'],
-  psf: ['Per square foot', 'The cost for each square foot of floor, so a big building and a small one can be compared.'],
-  scenario: ['What if?', 'A test like “what if costs go up 10%?”. It shows what could happen, not what will happen.'],
-  reasonStatus: ['How sure', 'Confirmed: we checked. Being checked: still looking. Not known yet: nobody knows.'],
-  decision: ['Go, Hold or Re-scope', 'Green Go: good enough. Yellow Hold: a little short. Red Re-scope: change the plan. You decide.'],
+  estimate: ['Original budget', 'The budget approved at the start, before any changes.'],
+  revised: ['Current budget', 'The original budget plus approved change orders, or a revised budget if the line was re-baselined.'],
+  committed: ['Committed', 'Orders and contracts signed, whether or not they have been paid yet. The final cost can’t be lower than this.'],
+  actual: ['Spent so far', 'Paid to date, plus any retention held back from contractors. If the work isn’t finished, more is still to come.'],
+  forecast: ['Expected final cost', 'Your best estimate of the total for work that isn’t finished yet.'],
+  final: ['Final cost', 'What the work cost in the end. For unfinished work it is the forecast, or at least the committed value, and is labelled as such.'],
+  variance: ['Difference', 'Final cost minus the original budget. Positive means over budget; a minus sign means under.'],
+  irr: ['Return (IRR)', 'The yearly return on the money you put in, taking timing into account.'],
+  hurdle: ['Target', 'The lowest return you would accept for this project.'],
+  margin: ['Profit margin', 'Profit as a share of revenue.'],
+  roi: ['Return on cost', 'Profit as a share of total project cost, including interest and fees.'],
+  revenue: ['Revenue', 'What you receive from leasing and selling the building.'],
+  benchmark: ['Similar projects', 'Finished projects of the same type, a similar size and the same area basis, used to check a new budget.'],
+  reference: ['Typical cost', 'The middle value of what similar projects actually spent, per sq ft, adjusted for inflation to this project’s construction period. Needs at least two projects.'],
+  escalation: ['Inflation adjustment', 'Raises older projects’ costs by a yearly rate so they compare fairly with today’s prices. Set it to match a construction cost index.'],
+  psf: ['Per square foot', 'Cost divided by area, so projects of different sizes can be compared.'],
+  scenario: ['What-if', 'A test such as “construction costs rise 10%”. It shows the effect of an assumption, not a forecast.'],
+  reasonStatus: ['How sure', 'Confirmed: checked against evidence. Being checked: under review. Not known yet: no explanation so far.'],
+  decision: ['Go, Hold or Re-scope', 'Go: the return meets your target and profit on cost meets your minimum. Hold: close to the target, or the return depends on borrowing. Re-scope: well short. A prompt for review, not a recommendation.'],
 };
 function help(key) {
   const g = GLOSSARY[key];
@@ -131,20 +131,30 @@ function render() {
   routeChanged = key !== lastRouteKey;
   lastRouteKey = key;
   const keepY = routeChanged ? 0 : window.scrollY;
-  const landing = !a;
-  const signin = a === 'signin';
-  // every app page needs the sign-in details first
-  if (!landing && !signin && !Profile.get()) { history.replaceState(null, '', '#/signin'); lastRouteKey = '#/signin'; return render(); }
+  // sample tour: explore demo projects without an account (nothing is saved)
+  if (a === 'demo') {
+    const me = Profile.get();
+    if (!me || me.guest) Cloud.startGuest();
+    history.replaceState(null, '', '#/overview'); lastRouteKey = '#/overview'; return render();
+  }
+  const landing = !a || a === 'privacy';
+  const signin = a === 'signin' || a === 'reset';
+  const me = Profile.get();
+  const real = me && !me.guest;
+  // every app page needs an account or the sample tour first
+  if (!landing && !signin && !me) { history.replaceState(null, '', '#/signin'); lastRouteKey = '#/signin'; return render(); }
   // once signed in, stay signed in: the front page and sign-in page go straight to Home
-  if ((landing || signin) && Profile.get()) { history.replaceState(null, '', '#/overview'); lastRouteKey = '#/overview'; return render(); }
+  if ((!a || a === 'signin') && real) { history.replaceState(null, '', '#/overview'); lastRouteKey = '#/overview'; return render(); }
   $('#landing-shell').hidden = !landing;
   $('#signin-shell').hidden = !signin;
   $('#app-shell').hidden = landing || signin;
   document.body.classList.toggle('is-landing', landing || signin);
   closeMenus();
   if (routeChanged) window.scrollTo(0, 0);
+  if (a === 'privacy') return renderPrivacy();
   if (landing) return renderLanding();
-  if (signin) return renderSignin();
+  if (a === 'reset') return renderReset();
+  if (signin) return renderSignin(b === 'login' ? 'login' : 'create');
   renderUserChip();
 
   const navKey = a === 'p' ? 'projects' : a;
@@ -175,6 +185,10 @@ function renderUserChip() {
   const p = Profile.get();
   const el = $('#user-chip');
   if (!el || !p) return;
+  const so = $('[data-action="sign-out"]');
+  if (so) so.textContent = p.guest ? 'Leave the sample tour' : 'Sign out';
+  if (p.guest) { el.innerHTML = '<span class="uc-avatar" aria-hidden="true">?</span><span class="uc-text"><b>Sample tour</b><span class="tiny subtle">Nothing is saved</span></span>'; el.setAttribute('href', '#/signin'); return; }
+  el.setAttribute('href', '#/settings');
   const initials = p.name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   el.innerHTML = `<span class="uc-avatar" aria-hidden="true">${esc(initials)}</span><span class="uc-text"><b>${esc(p.name)}</b><span class="tiny subtle">${esc(p.company)}</span></span>`;
 }
@@ -185,6 +199,12 @@ function renderNotFound() {
 
 function renderDemoBanner() {
   const el = $('#demo-banner');
+  const me = Profile.get();
+  if (me && me.guest) {
+    el.hidden = false;
+    el.innerHTML = `<span><b>You’re exploring sample projects.</b> They’re fictional, and nothing you change is saved. Create a free account to upload your own costs.</span><a class="btn btn-primary btn-sm" href="#/signin">Create free account</a>`;
+    return;
+  }
   if (Store.hasDemo()) {
     el.hidden = false;
     el.innerHTML = `<span><b>Demonstration data.</b> Projects labelled “Demo” are fictional and illustrative, not real project records.</span><button class="btn btn-quiet btn-sm" data-action="remove-demo">Remove demo data</button>`;
@@ -239,8 +259,16 @@ document.addEventListener('click', async e => {
     case 'menu': { const open = !document.body.classList.contains('side-open'); document.body.classList.toggle('side-open', open); el.setAttribute('aria-expanded', String(open)); break; }
     case 'landing-menu': { const n = $('#landing-nav'); const open = !n.classList.contains('nav-open'); n.classList.toggle('nav-open', open); el.setAttribute('aria-expanded', String(open)); break; }
     case 'load-demo': loadDemo(); go('overview'); break;
-    case 'sign-out':
-      if (await askConfirm({ title: 'Sign out?', message: 'Your projects stay safe in your account. Sign in again any time to open them.', confirmLabel: 'Sign out' })) { if (await Cloud.signOut()) { toast('Signed out'); go('signin'); } else toast('Your latest changes could not be saved yet. Please check your internet and try again.', 'err'); }
+    case 'sign-out': {
+      const me = Profile.get();
+      if (me && me.guest) { Cloud.endGuest(); toast('Left the sample tour'); go(''); break; }
+      if (await askConfirm({ title: 'Sign out?', message: 'Your projects stay safe in your account. Signing out also clears them, and your assistant chat, from this browser.', confirmLabel: 'Sign out' })) { if (await Cloud.signOut()) { toast('Signed out'); go('signin/login'); } else toast('Your latest changes could not be saved yet. Please check your internet and try again.', 'err'); }
+      break;
+    }
+    case 'delete-account':
+      if (await askConfirm({ title: 'Delete your account?', message: 'Your account, profile and every project in it will be permanently deleted. Download a backup first if you want one. This cannot be undone.', confirmLabel: 'Delete my account', danger: true })) {
+        try { await Cloud.deleteAccount(); toast('Your account and data have been deleted'); go(''); } catch (err) { toast(err.message, 'err'); }
+      }
       break;
     case 'remove-demo':
       if (await askConfirm({ title: 'Remove the sample data?', message: 'All projects labelled “Demo” will be removed. Your own projects are not affected.', confirmLabel: 'Remove sample data', danger: true })) { Store.removeDemo(); toast('Sample data removed'); render(); }
@@ -290,4 +318,34 @@ document.addEventListener('change', async e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenus(); hideHelp(); $$('details.menu[open]').forEach(d => { d.open = false; }); } });
 window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; });
 window.addEventListener('hashchange', render);
-document.addEventListener('DOMContentLoaded', () => { Store.load(); render(); Cloud.init().then(changed => { if (changed) render(); }); });
+document.addEventListener('DOMContentLoaded', () => {
+  Store.load();
+  // email-confirmation and password-reset links arrive with the session in the URL: let Supabase read it first
+  if (/access_token=|error_description=|type=(recovery|signup)/.test(location.hash)) {
+    const err = /error_description=([^&]+)/.exec(location.hash);
+    Cloud.init().then(() => {
+      const to = Cloud.isRecovery() ? '#/reset' : Cloud.signedIn() ? '#/overview' : '#/signin/login';
+      history.replaceState(null, '', to); render();
+      if (err) toast(decodeURIComponent(err[1].replace(/\+/g, ' ')), 'err');
+      else if (Cloud.signedIn() && !Cloud.isRecovery()) toast('Your email is confirmed. Welcome!');
+    });
+    return;
+  }
+  render();
+  Cloud.init().then(changed => { if (changed) render(); });
+  startIdleWatch();
+});
+
+// Shared computers: sign out after 30 minutes without activity (chosen on the sign-in page).
+const IDLE_KEY = 'sitesense.shared';
+const isShared = () => { try { return localStorage.getItem(IDLE_KEY) === '1'; } catch { return false; } };
+let lastActive = Date.now();
+function startIdleWatch() {
+  ['click', 'keydown', 'pointermove', 'scroll'].forEach(ev => window.addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true }));
+  setInterval(async () => {
+    if (!isShared() || !Cloud.signedIn() || Date.now() - lastActive < 30 * 60 * 1000) return;
+    await Cloud.signOut({ force: true });
+    toast('Signed out after 30 minutes without activity (shared computer).');
+    go('signin/login');
+  }, 60 * 1000);
+}

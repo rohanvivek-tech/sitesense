@@ -26,7 +26,8 @@ function sourceHtml(src) {
 function fieldHtml(f, v, src) {
   const isText = f.kind === 'text';
   const suffix = SUFFIX[f.kind] || '';
-  const hint = f.kind === 'rate' || (f.unit && f.unit.length > 3 && f.kind === 'pct') ? f.unit : '';
+  const unitHint = f.kind === 'rate' || (f.unit && f.unit.length > 3 && (f.kind === 'pct' || f.kind === 'months')) ? f.unit : '';
+  const hint = [unitHint, f.hint].filter(Boolean).join('. ');
   const id = `f-${f.key}`;
   return `
   <div class="field ${src && src.status === 'missing' ? 'is-missing' : ''} ${f.key === 'name' ? 'span-2' : ''}" data-fieldwrap="${f.key}">
@@ -73,7 +74,7 @@ function showValidation(root, val, touchedOnly) {
 function previewHtml(a, val) {
   if (!val.ok) return `<div class="preview-empty"><p class="small muted">Complete the highlighted fields to see the feasibility result.</p><p class="tiny subtle">${plural(Object.keys(val.errors).length, 'field')} still need attention.</p></div>`;
   const r = baseline(a);
-  const dec = decision(r.irr, a.hurdle);
+  const dec = decisionFor(a, r);
   return `
     <div class="pv-irr-big"><span class="meta-label">Equity IRR</span><b>${pct(r.irr)}</b><span class="flag flag-${dec.key}">${dec.label}</span></div>
     <dl class="pv-list">
@@ -401,7 +402,7 @@ function renderRfVariance(base, sc) {
 function renderRfResult(p, u, base, sc, items) {
   const a = p.assumptions;
   const approved = items.every(i => u.drivers[i.id] && u.drivers[i.id].approved);
-  const dec = decision(sc.irr, a.hurdle);
+  const dec = decisionFor(a, sc);
   const d = sc.irr - base.irr;
   $('#rf-result').innerHTML = `
     <span class="meta-label">Equity IRR</span>

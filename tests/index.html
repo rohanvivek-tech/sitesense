@@ -185,8 +185,9 @@
   const target = demo.find(p => p.meta.status === 'proposed');
   const cands = candidateBenchmarks(target, demo);
   const auto = cands.filter(c => c.autoInclude).map(c => c.project.meta.name);
-  test('Comparable projects: same type, similar size, enough data', () => {
-    ok(auto.some(n => n.includes('Tech Park A')) && auto.some(n => n.includes('Office Block B')) && auto.some(n => n.includes('Office Tower E')), auto.join(', '));
+  test('Comparable projects: same type, similar size, enough data, finished', () => {
+    ok(auto.some(n => n.includes('Tech Park A')) && auto.some(n => n.includes('Office Block B')), auto.join(', '));
+    ok(!auto.some(n => n.includes('Office Tower E')), 'in-progress projects are left out unless forecasts are switched on');
     ok(!auto.some(n => n.includes('IT Campus C')), 'C is 2.5× larger');
     ok(!auto.some(n => n.includes('Retail Mall D')), 'D is a different type');
     ok(!auto.some(n => n.includes('Proposed')), 'target excluded');
@@ -194,9 +195,9 @@
   test('Benchmark reference = median final ₹/sq ft × proposed area', () => {
     const refs = categoryReferences(target, selectedBenchmarks(target, cands));
     const s = refs.superstructure;
-    eq(s.n, 3);
-    const psfs = s.pts.filter(x => !x.partial).map(x => x.outPsf).sort((a, b) => a - b);
-    ok(near(s.ref, psfs[1] * target.meta.areaSqft / 1e7, 1e-9));
+    eq(s.n, 2);
+    const adj = s.pts.filter(x => !x.partial).map(x => x.adjOutPsf).sort((a, b) => a - b);
+    ok(near(s.ref, (adj[0] + adj[1]) / 2 * target.meta.areaSqft / 1e7, 1e-9));
     ok(refs.land && refs.land.ref === null && /Not benchmarked/.test(refs.land.reason), 'land has data but no per-sq-ft reference');
   });
   test('No reference with fewer than two comparable projects', () => {
@@ -204,14 +205,73 @@
     const refs = categoryReferences(target, one);
     eq(refs.superstructure.ref, null); ok(/at least 2/.test(refs.superstructure.reason));
   });
-  test('Escalation assumption scales older projects by (1+e)^years', () => {
-    const t2 = JSON.parse(JSON.stringify(target)); t2.meta.escalationPct = 5;
-    const c2 = candidateBenchmarks(t2, demo);
-    const refs = categoryReferences(t2, selectedBenchmarks(t2, c2));
+  test('Inflation is on by default: (1+e)^(years to mid-construction)', () => {
+    const refs = categoryReferences(target, selectedBenchmarks(target, cands));
     const pA = refs.superstructure.pts.find(x => x.project.meta.name.includes('Tech Park A'));
-    ok(near(pA.factor, Math.pow(1.05, 2026 - 2019)));
+    const mid = (6 + 24 / 2) / 12;
+    ok(near(pA.factor, Math.pow(1 + DEFAULT_ESCALATION_PCT / 100, 2026 - 2019 + mid)), String(pA.factor));
+  });
+  test('Inflation can be switched off with 0%', () => {
+    const t2 = JSON.parse(JSON.stringify(target)); t2.meta.escalationPct = 0;
+    const refs = categoryReferences(t2, selectedBenchmarks(t2, candidateBenchmarks(t2, demo)));
+    ok(refs.superstructure.pts.every(x => x.partial || x.factor === 1));
+  });
+  test('Forecasts toggle brings in-progress projects back', () => {
+    const t3 = JSON.parse(JSON.stringify(target)); t3.meta.useForecasts = true;
+    ok(candidateBenchmarks(t3, demo).some(c => c.autoInclude && c.project.meta.name.includes('Office Tower E')));
+  });
+  test('Projects with no price year or a different area basis are not auto-included', () => {
+    const t4 = JSON.parse(JSON.stringify(target)); t4.meta.areaBasis = 'leasable';
+    ok(!candidateBenchmarks(t4, demo).some(c => c.autoInclude), 'area basis differs from every demo project');
+    const d2 = JSON.parse(JSON.stringify(demo)); d2.forEach(p => { if (p.meta.name.includes('Tech Park A')) { p.meta.priceBasisYear = null; p.meta.startDate = ''; } });
+    ok(!candidateBenchmarks(target, d2).some(c => c.autoInclude && c.project.meta.name.includes('Tech Park A')));
+  });
+  test('Budget warnings: missing contingency is flagged', () => { ok(budgetWarnings(target).some(w => /contingency/i.test(w))); });
+
+  // ---------- committed, change orders, retention ----------
+  test('Final cost is never below what is already committed', () => {
+    const p = proj('active', [line('facade', 13.9, 2.1, { committed: 13.6 })]);
+    const r = analyseLine(p.costLines[0], p);
+    eq(r.outturn, 13.6); eq(r.basis, 'committed');
+    const q = proj('active', [line('facade', 10, 2, { committed: 12, forecast: 11 })]);
+    eq(analyseLine(q.costLines[0], q).outturn, 12);
+  });
+  test('Retention counts as spent', () => {
+    const p = proj('completed', [line('mep', 100, 95, { retention: 5 })]);
+    eq(analyseLine(p.costLines[0], p).outturn, 100);
+  });
+  test('Change orders raise the current budget; variance shown against both', () => {
+    const p = proj('completed', [line('mep', 100, 110, { changeOrders: 8 })]);
+    const r = analyseLine(p.costLines[0], p);
+    eq(r.variance, 10); eq(r.currentBudget, 108); eq(r.varianceCurrent, 2);
   });
   test('Land and finance are never given per-sq-ft references', () => { ok(!CAT.land.bench && !CAT.finance.bench); });
+
+  // ---------- finance model fixes ----------
+  test('New cost inputs default to off, so existing results are unchanged', () => { eq(Math.round(baseline(A).irr * 1000) / 10, 17.3); eq(notIncluded(A).length, 7); });
+  test('Operating cost leakage lowers NOI and the return', () => { const r = baseline({ ...A, opexLeakagePct: 0.1 }); ok(near(r.noi, baseline(A).noi * 0.9, 1e-9)); ok(r.irr < baseline(A).irr); });
+  test('Loan fees and GST add to cost', () => { ok(baseline({ ...A, loanFeePct: 0.01 }).devCost > baseline(A).devCost); ok(baseline({ ...A, constructionGstPct: 0.18 }).construction > baseline(A).construction); });
+  test('Loan-to-cost includes capitalised interest', () => { const r = baseline(A); ok(r.ltc > A.debtShare, String(r.ltc)); });
+  test('Cash-flow ledger sums to the profit', () => { const r = baseline(A); ok(near(r.ledger.reduce((t, x) => t + x.equityFlow, 0), r.profit, 1e-9)); });
+  test('High leverage alone cannot make a Go', () => { const a = { ...A, debtShare: 0.95 }; const r = baseline(a); ok(r.irr >= a.hurdle); eq(decisionFor(a, r).key, 'hold'); });
+  test('A total equity loss is labelled as a loss', () => { const a = { ...A, rent: 34 }; const r = baseline(a); ok(!Number.isFinite(r.irr)); ok(/Equity is lost/.test(decisionFor(a, r).note)); });
+  test('Exit cap rate change lowers value', () => { ok(runModel(A, { capChg: 1, commit: 'pre' }).exitValue < baseline(A).exitValue); });
+
+  // ---------- importer edge cases (quantity surveyor's cases) ----------
+  const imp = rows => { const sh = { rows, offset: 0 }; const h = detectHeaderInfo(rows).idx; const hr = headerRows(rows, h); const map = guessMapping(hr.headers); const u = guessUnitInfo(rows, h, map, hr.headers); return { map, u, hr, out: buildCostRows(sh, h, map, u.unit, hr.dataStart) }; };
+  test('Amounts: unicode minus, “1 crore 20 lakh”, “(incl. GST)”, “Cr.”', () => { eq(parseAmount('−500', 'lakh').value, -5); eq(parseAmount('1 crore 20 lakh', 'cr').value, 1.2); eq(parseAmount('1,200 (incl. GST)', 'lakh').value, 12); eq(parseAmount('1.2Cr.', 'lakh').value, 1.2); });
+  test('“Orders placed” is not read as lakh', () => { const r = imp([['Cost head', 'Budget (₹ Cr)', 'Orders placed', 'Actual'], ['Civil', 24.5, 25, 26], ['MEP', 15, 14, 13]]); eq(r.u.unit, 'cr'); eq(r.out[0].values.estimate, 24.5); });
+  test('Rupee text amounts under an “(Rs.)” header', () => { const r = imp([['Item', 'Budget (Rs.)', 'Actual (Rs.)'], ['Civil', '24,50,00,000', 'Rs. 1.2 Cr'], ['MEP', '15,00,00,000', '14,00,00,000']]); eq(r.u.unit, 'rupees'); eq(r.out[0].values.estimate, 24.5); });
+  test('Unit from a note above the table', () => { const r = imp([['Cost report'], ['All amounts in ₹ Lakh'], [], ['Cost head', 'Budget', 'Actual'], ['Civil', 2450, 2600], ['MEP', 1500, 1400]]); eq(r.u.unit, 'lakh'); ok(r.u.explicit); });
+  test('Unstated unit must be confirmed', () => { const r = imp([['Cost head', 'Budget', 'Actual'], ['Prelims', 180, 200], ['Approvals', 90, 95]]); ok(!r.u.explicit); });
+  test('TOTAL in another column and unlabelled sums are left out', () => {
+    eq(imp([['S.No', 'Particulars', 'Budget', 'Actual'], [1, 'Civil', 20, 21], [2, 'MEP', 7.7, 8], ['TOTAL', null, 27.7, 29]]).out.filter(x => x.include).length, 2);
+    eq(imp([['Particulars', 'Budget', 'Actual'], ['Civil', 20, 21], ['MEP', 7.7, 8], [null, 27.7, 29]]).out.filter(x => x.include).length, 2);
+  });
+  test('Group headings are not double counted', () => { const r = imp([['Code', 'Description', 'Budget', 'Actual'], ['A', 'Civil Works', 30, 31], ['A.1', 'Excavation', 5, 5.5], ['A.2', 'RCC', 25, 25.5], ['B', 'MEP', 4, 4.2]]); eq(r.out.filter(x => x.include).reduce((t, x) => t + x.values.estimate, 0), 34); });
+  test('Two-row headers: actual “to date”, revised mapped', () => { const r = imp([['Item', 'Budget', null, 'Actual', null], [null, 'Original', 'Revised', 'This month', 'To date'], ['Civil', 24.5, 26, 1.2, 19.8]]); ok(r.hr.merged); eq(r.out[0].values.actual, 19.8); eq(r.out[0].values.revised, 26); });
+  test('Budget column excluding GST is preferred', () => { const r = imp([['Item', 'Budget incl. GST', 'Budget excl. GST', 'Actual excl. GST'], ['Civil', 28.91, 24.5, 19.8]]); eq(r.map.estimate, 2); });
+  test('New categories: GST, waterproofing, escalation, lifts', () => { eq(suggestCategory('GST @18%').key, 'gst'); eq(suggestCategory('Waterproofing').key, 'waterproofing'); eq(suggestCategory('Price escalation (steel clause)').key, 'escalation'); eq(suggestCategory('Lifts & Escalators').key, 'vertical'); eq(suggestCategory('DG sets').key, 'mep'); });
 
   // ---------- storage shape ----------
   test('Legacy projects migrate without losing assumptions', () => {

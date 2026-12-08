@@ -39,7 +39,7 @@ const Chat = (() => {
           costCategories: ca.rows.slice(0, maxLines).map(r => ({
             category: r.line.sourceName || catLabel(r.line.category), estimateCr: r2(r.line.estimate), spentSoFarCr: r2(r.line.actual),
             expectedFinalCr: r2(r.outturn), status: r.status, differencePct: isNum(r.pct) ? r1(r.pct * 100) : null,
-            reason: r.line.reason && r.line.reason.cause ? `${(CAUSE[r.line.reason.cause] || {}).label || r.line.reason.cause} (${r.line.reason.status || 'unknown'})${r.line.reason.note ? ': ' + String(r.line.reason.note).slice(0, 120) : ''}` : null,
+            reason: r.line.reason && r.line.reason.cause ? `${(CAUSE[r.line.reason.cause] || {}).label || r.line.reason.cause} (${r.line.reason.status || 'unknown'})` : null,
           })),
         };
         const a = p.assumptions;
@@ -47,7 +47,7 @@ const Chat = (() => {
           const b = baseline(a);
           o.plan = {
             returnIrrPct: r1(b.irr * 100), targetPct: r1(a.hurdle * 100), profitCr: r1(b.profit), totalProjectCostCr: r1(b.devCost),
-            moneyInCr: r1(b.revenue), profitMarginPct: r1(b.margin * 100), decision: decision(b.irr, a.hurdle).label,
+            moneyInCr: r1(b.revenue), profitMarginPct: r1(b.margin * 100), decision: decisionFor(a, b).label,
             whatIfs: (p.scenarios || []).slice(0, 6).map(s => { const r = runModel(a, { ...s, commit: 'pre' }); return { name: s.name, returnIrrPct: r1(r.irr * 100), profitCr: r1(r.profit) }; }),
           };
         }
@@ -146,7 +146,10 @@ const Chat = (() => {
     busy = false; persist(); draw();
   }
 
-  return { init: () => { root(); }, open: () => toggle(true), buildContext };
+  // Forget the conversation (on sign-out, account change or leaving the sample tour).
+  function reset() { msgs = []; busy = false; persist(); if (open) toggle(false); const log = $('#chat-log'); if (log) log.innerHTML = ''; }
+
+  return { init: () => { root(); }, open: () => toggle(true), reset, buildContext };
 })();
 
 document.addEventListener('DOMContentLoaded', () => Chat.init());
