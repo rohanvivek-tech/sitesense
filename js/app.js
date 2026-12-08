@@ -104,6 +104,13 @@ function askConfirm({ title, message, confirmLabel = 'Confirm', danger = false }
 }
 
 // ---------- downloads ----------
+// Spreadsheet apps run text that starts with = + - @ as a formula. Prefix such text with an apostrophe
+// so a hostile project name or imported cell cannot run anything when the exported CSV is opened.
+function csvCell(v) {
+  let t = v == null ? '' : String(v);
+  if (typeof v === 'string' && /^[=+@\t\r-]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t;
+  return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+}
 function download(name, content, type) {
   const blob = content instanceof Blob ? content : new Blob([content], { type });
   const url = URL.createObjectURL(blob);

@@ -431,7 +431,7 @@ function exportJson(p) {
 
 function exportCsv(p) {
   const a = p.assumptions;
-  const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const q = csvCell;
   const n = v => isNum(v) ? Math.round(v * 1000) / 1000 : '';
   const lines = [['SiteSense report', p.meta.name], ['Exported', new Date().toLocaleString('en-IN')], ['Status', STATUSES[p.meta.status]], ['Development type', p.meta.developmentType], ['Location', p.meta.location], ['Area (sq ft)', p.meta.areaSqft ?? ''], ['Price basis year', p.meta.priceBasisYear ?? ''], p.demo ? ['Note', 'Demonstration data, illustrative only'] : []];
   if (p.costLines.length) {

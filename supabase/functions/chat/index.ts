@@ -134,6 +134,8 @@ Deno.serve(async (req: Request) => {
   const limited = await overLimit(uid);
   if (limited) return json({ error: limited }, 429);
 
+  // Refuse oversized requests before reading them (the app never sends more than about 25 KB).
+  if (Number(req.headers.get('content-length') || 0) > 60000) return json({ error: 'That request is too large.' }, 413);
   let body: { messages?: { role: string; content: string }[]; context?: string };
   try { body = await req.json(); } catch { return json({ error: 'Bad request.' }, 400); }
 

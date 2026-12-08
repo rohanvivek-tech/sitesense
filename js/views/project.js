@@ -613,7 +613,7 @@ function renderProfitability(p, body) {
   if (cfb) cfb.addEventListener('click', () => {
     const rows = [['Month', 'Development cost', 'Your money in', 'Loan drawn', 'Loan fee', 'Interest added', 'Rent received', 'Sale proceeds', 'Loan repaid', 'Loan balance', 'Net cash to you'], ...r.ledger.map(x => [x.month, x.cost, x.equity, x.loanDraw, x.fee, x.interest, x.income, x.sale, x.repay, x.debt, x.equityFlow].map(v => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 10000) / 10000 : v))];
     rows.unshift([`${p.meta.name}: monthly cash flow, ₹ Crore${p.demo ? ' (sample data)' : ''}`]);
-    download(`${slug(p.meta.name)}-cash-flow.csv`, rows.map(rw => rw.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n'), 'text/csv');
+    download(`${slug(p.meta.name)}-cash-flow.csv`, rows.map(rw => rw.map(csvCell).join(',')).join('\n'), 'text/csv');
   });
   const sync = $('[data-sync="plan"]', body);
   if (sync) sync.addEventListener('click', async () => {
